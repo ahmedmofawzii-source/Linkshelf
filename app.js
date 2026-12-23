@@ -1175,6 +1175,8 @@
   }
 
   function renderFoldersHome(container) {
+    if ($("brandLogo")) $("brandLogo").hidden = false;
+    $("pageTitle").hidden = true;
     $("pageTitle").textContent = "Linky";
     $("pageSubCount").textContent = formatCountArabic(state.folders.length, "مجلد", "مجلدين", "مجلدات");
 
@@ -1322,6 +1324,8 @@
     }
 
     if (mode === "folder") {
+      if ($("brandLogo")) $("brandLogo").hidden = true;
+      $("pageTitle").hidden = false;
       $("pageTitle").textContent = activeFolder.name;
       $("pageSubCount").textContent = activeFolder.emoji || "📁";
 
@@ -1362,6 +1366,8 @@
       );
       container.append(header);
     } else if (mode === "unseen") {
+      if ($("brandLogo")) $("brandLogo").hidden = true;
+      $("pageTitle").hidden = false;
       $("pageTitle").textContent = "لسه ماشوفتوش";
       var unseenAll = state.links.filter(function (l) { return !l.seen; });
       $("pageSubCount").textContent = formatCountArabic(unseenAll.length, "لينك", "لينكين", "لينكات");
@@ -1390,6 +1396,8 @@
       );
       container.append(hero);
     } else {
+      if ($("brandLogo")) $("brandLogo").hidden = true;
+      $("pageTitle").hidden = false;
       $("pageTitle").textContent = "بحث في الكل";
       $("pageSubCount").textContent = formatCountArabic(state.links.length, "لينك", "لينكين", "لينكات");
     }

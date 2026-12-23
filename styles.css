@@ -134,8 +134,15 @@ button {
 
 .brand-wrap {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
+}
+
+.brand-logo {
+  height: clamp(32px, 7vw, 42px);
+  width: auto;
+  display: block;
+  object-fit: contain;
 }
 
 .brand {

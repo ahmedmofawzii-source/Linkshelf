@@ -1,10 +1,11 @@
 // Linky: service worker
-var CACHE_VERSION = "linky-v3";
+var CACHE_VERSION = "linky-v4";
 var SHELL = [
   "./",
   "index.html",
   "styles.css",
   "app.js",
+  "logo.png",
   "manifest.webmanifest",
   "icon-192.png",
   "icon-512.png",
