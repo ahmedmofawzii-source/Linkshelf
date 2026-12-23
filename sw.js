@@ -1,10 +1,10 @@
 // Linky: service worker
-var CACHE_VERSION = "linky-v4";
+var CACHE_VERSION = "linky-v6";
 var SHELL = [
   "./",
   "index.html",
-  "styles.css",
-  "app.js",
+  "styles.css?v=6",
+  "app.js?v=6",
   "logo.png",
   "manifest.webmanifest",
   "icon-192.png",
@@ -51,7 +51,21 @@ self.addEventListener("fetch", function (event) {
 
   var sameOrigin = url.origin === self.location.origin;
   var isFont = url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com";
-  if (sameOrigin || isFont) {
+  if (sameOrigin) {
+    event.respondWith(
+      fetch(req).then(function (res) {
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CACHE_VERSION).then(function (c) { c.put(req, copy); });
+        }
+        return res;
+      }).catch(function () {
+        return caches.match(req);
+      })
+    );
+    return;
+  }
+  if (isFont) {
     event.respondWith(
       caches.match(req).then(function (hit) {
         var network = fetch(req).then(function (res) {

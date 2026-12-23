@@ -7,8 +7,14 @@
   --ink: #161822;
   --muted: #686b7a;
   --line: #e4ddd0;
-  --accent: #2f45ff;
+  --accent: #EC622E;
+  --accent-hover: #D85422;
+  --accent-soft: rgba(236, 98, 46, 0.14);
   --accent-ink: #ffffff;
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-strong: rgba(255, 255, 255, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.8);
+  --glass-shadow: 0 8px 26px rgba(18, 22, 38, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --good: #11825b;
   --good-bg: #dcf4ea;
   --danger: #c62828;
@@ -34,8 +40,14 @@
     --ink: #eef0fa;
     --muted: #98a0be;
     --line: #2a3048;
-    --accent: #7487ff;
-    --accent-ink: #0e111b;
+    --accent: #EC622E;
+    --accent-hover: #FF7847;
+    --accent-soft: rgba(236, 98, 46, 0.22);
+    --accent-ink: #ffffff;
+    --glass-bg: rgba(23, 27, 43, 0.62);
+    --glass-bg-strong: rgba(23, 27, 43, 0.82);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12);
     --good: #45d09c;
     --good-bg: #15372b;
     --danger: #ff8a80;
@@ -54,8 +66,14 @@
   --ink: #eef0fa;
   --muted: #98a0be;
   --line: #2a3048;
-  --accent: #7487ff;
-  --accent-ink: #0e111b;
+  --accent: #EC622E;
+  --accent-hover: #FF7847;
+  --accent-soft: rgba(236, 98, 46, 0.22);
+  --accent-ink: #ffffff;
+  --glass-bg: rgba(23, 27, 43, 0.62);
+  --glass-bg-strong: rgba(23, 27, 43, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --good: #45d09c;
   --good-bg: #15372b;
   --danger: #ff8a80;
@@ -139,7 +157,8 @@ button {
 }
 
 .brand-logo {
-  height: clamp(32px, 7vw, 42px);
+  height: clamp(44px, 11vw, 56px);
+  max-height: 56px;
   width: auto;
   display: block;
   object-fit: contain;
@@ -167,49 +186,58 @@ button {
 }
 
 .icon-btn {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.16s ease, background 0.16s ease;
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
 }
 
 .icon-btn:hover {
   transform: translateY(-1px);
-  background: var(--surface-2);
+  border-color: var(--accent);
 }
 
-.icon-btn.primary-circle {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
+.icon-btn.profile-btn {
+  padding: 0;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+}
+
+.icon-btn.profile-btn .avatar-dot {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
 }
 
 /* Quick Feature Pills (Add to Home + iOS Shortcut + Google Auth) */
 .quick-strip {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
 }
 
 .pill-action {
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   border-radius: 999px;
   padding: 8px 14px;
   font-size: 13.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.16s ease, border-color 0.16s ease;
+  gap: 7px;
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
 .pill-action:hover {
@@ -217,14 +245,28 @@ button {
   border-color: var(--accent);
 }
 
+.pill-action[aria-current="page"] {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border));
+  color: var(--accent);
+}
+
+.pill-action.accent-pill {
+  background: linear-gradient(135deg, #FF7A45 0%, var(--accent) 100%);
+  color: var(--accent-ink);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 20px rgba(236, 98, 46, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
 .pill-action.google-btn {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
+  background: linear-gradient(135deg, #FF7A45 0%, var(--accent) 100%);
+  color: var(--accent-ink);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 20px rgba(236, 98, 46, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 .pill-action.shortcut-btn {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
 }
 
 .sync-badge {
@@ -234,10 +276,13 @@ button {
   gap: 6px;
   font-size: 12.5px;
   color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
   padding: 5px 12px;
+  box-shadow: var(--glass-shadow);
 }
 
 .sync-dot {
@@ -286,11 +331,13 @@ button {
 /* Back flap & RTL top tab on the RIGHT */
 .folder-back {
   position: relative;
-  height: 36px;
-  background: var(--folder-back);
+  height: 40px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--folder-color) 86%, #000000) 0%, var(--folder-back) 100%);
   border-radius: 16px 0 0 0;
   border-top-left-radius: 16px;
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    var(--shadow-sm);
 }
 
 .folder-tab {
@@ -299,8 +346,9 @@ button {
   right: 0;
   width: 44%;
   height: 20px;
-  background: var(--folder-back);
+  background: color-mix(in srgb, var(--folder-color) 86%, #000000);
   border-radius: 13px 13px 0 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .folder-tab::after {
@@ -310,15 +358,15 @@ button {
   left: -14px;
   width: 14px;
   height: 14px;
-  background: radial-gradient(circle at 0 0, transparent 14px, var(--folder-back) 14.5px);
+  background: radial-gradient(circle at 0 0, transparent 14px, color-mix(in srgb, var(--folder-color) 86%, #000000) 14.5px);
 }
 
 /* Peeking 3 thumbnail cards */
 .folder-peek {
   position: absolute;
-  top: 6px;
+  top: 4px;
   inset-inline: 12px;
-  height: 76px;
+  height: 92px;
   z-index: 2;
   pointer-events: none;
 }
@@ -327,7 +375,7 @@ button {
   position: absolute;
   bottom: 0;
   width: 44%;
-  height: 70px;
+  height: 82px;
   border-radius: 11px;
   background: var(--surface);
   border: 2px solid rgba(255, 255, 255, 0.92);
@@ -396,23 +444,29 @@ button {
   display: none;
 }
 
-/* Front Pocket */
+/* Front Pocket - Frosted Glass Effect */
 .folder-front {
   position: relative;
   z-index: 3;
-  margin-top: -16px;
-  background: var(--folder-color);
+  margin-top: -22px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 46%, rgba(0, 0, 0, 0.08) 100%),
+    color-mix(in srgb, var(--folder-color) 70%, transparent);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  border: 1.5px solid rgba(255, 255, 255, 0.52);
   color: var(--folder-ink);
   border-radius: 18px;
-  padding: 16px 14px 14px;
-  min-height: 104px;
+  padding: 18px 14px 14px;
+  min-height: 108px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    0 10px 24px rgba(18, 22, 38, 0.12);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.1),
+    0 12px 26px color-mix(in srgb, var(--folder-color) 24%, rgba(18, 22, 38, 0.14));
 }
 
 .folder-info {
@@ -477,14 +531,16 @@ button {
 
 /* Folder Detail / Links View */
 .detail-header {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--glass-border);
   border-radius: 20px;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--glass-shadow);
 }
 
 .detail-top {
@@ -536,8 +592,10 @@ button {
 
 /* Hero Backlog Bar (inside Unseen view or top summary) */
 .hero-bar {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--glass-border);
   border-radius: 20px;
   padding: 18px;
   display: flex;
@@ -545,7 +603,7 @@ button {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--glass-shadow);
 }
 
 .hero-num {
@@ -575,10 +633,12 @@ button {
 
 .seg {
   display: inline-flex;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: 12px;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .seg button {
@@ -589,14 +649,14 @@ button {
 }
 
 .seg button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
 .field {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
   border-radius: 12px;
   padding: 10px 12px;
   width: 100%;
@@ -622,13 +682,15 @@ textarea.field {
 }
 
 .link-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--glass-shadow);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -830,11 +892,11 @@ textarea.field {
   background: var(--surface-2);
 }
 
-/* Floating Bottom Pill Nav */
+/* Floating Center Add Button */
 .bottom-dock {
   position: fixed;
   inset-inline: 0;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   display: flex;
   justify-content: center;
   z-index: 40;
@@ -842,46 +904,39 @@ textarea.field {
   padding: 0 14px;
 }
 
-.dock-pill {
+.add-fab-solo {
   pointer-events: auto;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 6px 8px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  box-shadow: var(--shadow-md);
-}
-
-.dock-btn {
-  border: 0;
-  background: transparent;
-  border-radius: 999px;
-  padding: 8px 13px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: linear-gradient(135deg, #FF7D4A 0%, var(--accent) 55%, #D34C1A 100%);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  position: relative;
-}
-
-.dock-btn[aria-current="page"] {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.dock-btn.add-fab {
-  background: var(--ink);
-  color: var(--bg);
-  width: 42px;
-  height: 42px;
-  padding: 0;
   justify-content: center;
+  box-shadow:
+    0 14px 30px rgba(236, 98, 46, 0.42),
+    0 4px 12px rgba(0, 0, 0, 0.14),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.58);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+}
+
+.add-fab-solo:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow:
+    0 18px 34px rgba(236, 98, 46, 0.5),
+    0 6px 14px rgba(0, 0, 0, 0.16),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.65);
+}
+
+.add-fab-solo:active {
+  transform: scale(0.95);
+}
+
+.add-fab-solo svg.i {
+  width: 24px;
+  height: 24px;
 }
 
 .dock-badge {
@@ -928,8 +983,10 @@ textarea.field {
 }
 
 .sheet {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--glass-border);
   border-radius: 22px 22px 0 0;
   width: 100%;
   max-width: 500px;

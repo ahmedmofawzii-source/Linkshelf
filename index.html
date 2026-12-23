@@ -16,25 +16,41 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <div class="wrap">
     <header class="topbar">
       <div class="brand-wrap">
-        <img src="logo.png" alt="Linky" class="brand-logo" id="brandLogo">
+        <img src="logo.png" alt="Linky" class="brand-logo" id="brandLogo" width="92" height="54">
         <h1 class="brand" id="pageTitle" hidden>Linky</h1>
-        <span class="sub-count" id="pageSubCount"></span>
+        <span class="sub-count" id="pageSubCount" hidden></span>
       </div>
       <div class="top-actions">
         <button class="icon-btn" id="btnTheme" type="button" aria-label="تبديل المظهر" title="تبديل المظهر">🌙</button>
-        <button class="icon-btn primary-circle" id="btnNewFolder" type="button" aria-label="مجلد جديد" title="مجلد جديد">
-          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <button class="icon-btn profile-btn" id="navAccount" type="button" aria-label="حسابي" title="حسابي">
+          <span class="avatar-dot" id="avatarDot">أ</span>
         </button>
       </div>
     </header>
 
     <div class="quick-strip" id="quickStrip">
+      <button class="pill-action accent-pill" id="btnNewFolder" type="button">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        مجلد جديد
+      </button>
+      <button class="pill-action" id="navFolders" type="button" aria-current="page" hidden>
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+        المجلدات
+      </button>
+      <button class="pill-action" id="navUnseen" type="button">
+        لسه
+        <span class="dock-badge" id="unseenBadge">0</span>
+      </button>
+      <button class="pill-action" id="navSearch" type="button">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        بحث
+      </button>
       <button class="pill-action google-btn" id="btnGoogleLogin" type="button" hidden>
         <svg class="i" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"/></svg>
         دخول بحساب جوجل
@@ -56,27 +72,10 @@
     <main id="mainView"></main>
   </div>
 
-  <nav class="bottom-dock" aria-label="التنقل">
-    <div class="dock-pill">
-      <button class="dock-btn" id="navFolders" type="button" aria-current="page">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
-        <span>المجلدات</span>
-      </button>
-      <button class="dock-btn" id="navUnseen" type="button">
-        <span>لسه</span>
-        <span class="dock-badge" id="unseenBadge">0</span>
-      </button>
-      <button class="dock-btn add-fab" id="navAdd" type="button" aria-label="إضافة لينك" title="إضافة لينك">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-      </button>
-      <button class="dock-btn" id="navSearch" type="button">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <span>بحث</span>
-      </button>
-      <button class="dock-btn" id="navAccount" type="button" aria-label="حسابي">
-        <span class="avatar-dot" id="avatarDot">أ</span>
-      </button>
-    </div>
+  <nav class="bottom-dock" aria-label="إضافة لينك">
+    <button class="add-fab-solo" id="navAdd" type="button" aria-label="إضافة لينك" title="إضافة لينك">
+      <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
   </nav>
 
   <div class="overlay" id="overlay" hidden>
@@ -91,6 +90,6 @@
   </div>
 
   <input type="file" id="fileIn" accept=".json,application/json" hidden>
-  <script src="app.js"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

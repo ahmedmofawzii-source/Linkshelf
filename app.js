@@ -1178,7 +1178,8 @@
     if ($("brandLogo")) $("brandLogo").hidden = false;
     $("pageTitle").hidden = true;
     $("pageTitle").textContent = "Linky";
-    $("pageSubCount").textContent = formatCountArabic(state.folders.length, "مجلد", "مجلدين", "مجلدات");
+    $("pageSubCount").textContent = "";
+    $("pageSubCount").hidden = true;
 
     var grid = el("section", { class: "folders-grid" });
     if (!state.folders.length) {
@@ -1327,6 +1328,7 @@
       if ($("brandLogo")) $("brandLogo").hidden = true;
       $("pageTitle").hidden = false;
       $("pageTitle").textContent = activeFolder.name;
+      $("pageSubCount").hidden = false;
       $("pageSubCount").textContent = activeFolder.emoji || "📁";
 
       var pal = getContrastPalette(activeFolder.color);
@@ -1370,6 +1372,7 @@
       $("pageTitle").hidden = false;
       $("pageTitle").textContent = "لسه ماشوفتوش";
       var unseenAll = state.links.filter(function (l) { return !l.seen; });
+      $("pageSubCount").hidden = false;
       $("pageSubCount").textContent = formatCountArabic(unseenAll.length, "لينك", "لينكين", "لينكات");
 
       var hero = el("section", { class: "hero-bar" },
@@ -1399,6 +1402,7 @@
       if ($("brandLogo")) $("brandLogo").hidden = true;
       $("pageTitle").hidden = false;
       $("pageTitle").textContent = "بحث في الكل";
+      $("pageSubCount").hidden = false;
       $("pageSubCount").textContent = formatCountArabic(state.links.length, "لينك", "لينكين", "لينكات");
     }
 
@@ -1480,6 +1484,8 @@
   }
 
   function updateNavHighlight() {
+    var isHome = state.view === "folders";
+    $("navFolders").hidden = isHome;
     $("navFolders").setAttribute("aria-current", state.view === "folders" || state.view === "folder" ? "page" : "false");
     $("navUnseen").setAttribute("aria-current", state.view === "unseen" ? "page" : "false");
     $("navSearch").setAttribute("aria-current", state.view === "search" ? "page" : "false");
