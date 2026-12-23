@@ -1,5 +1,5 @@
-// رف اللينكات: service worker
-var CACHE_VERSION = "raf-v2";
+// Linky: service worker
+var CACHE_VERSION = "linky-v3";
 var SHELL = [
   "./",
   "index.html",

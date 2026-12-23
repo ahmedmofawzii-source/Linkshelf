@@ -436,7 +436,7 @@
   function subscribeRealtime() {
     if (!state.supabase || !state.user || state.realtimeChannel) return;
     state.realtimeChannel = state.supabase
-      .channel("linkshelf-sync")
+      .channel("linky-sync")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "links", filter: "user_id=eq." + state.user.id },
@@ -945,7 +945,7 @@
       return;
     }
     openSheet(function (s) {
-      s.append(el("h3", { text: "أضف رف اللينكات للشاشة الرئيسية" }));
+      s.append(el("h3", { text: "أضف Linky للشاشة الرئيسية" }));
       if (isIOS()) {
         s.append(
           el("p", { text: "بسبب نظام سفاري على الآيفون، التثبيت بيتم في خطوتين بس:" }),
@@ -1112,7 +1112,7 @@
     var blob = new Blob([payload], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "linkshelf-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.download = "linky-backup-" + new Date().toISOString().slice(0, 10) + ".json";
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1175,7 +1175,7 @@
   }
 
   function renderFoldersHome(container) {
-    $("pageTitle").textContent = "رف اللينكات";
+    $("pageTitle").textContent = "Linky";
     $("pageSubCount").textContent = formatCountArabic(state.folders.length, "مجلد", "مجلدين", "مجلدات");
 
     var grid = el("section", { class: "folders-grid" });

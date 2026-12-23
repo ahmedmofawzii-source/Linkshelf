@@ -1,8 +1,8 @@
 {
-  "name": "linkshelf",
+  "name": "linky",
   "version": "2.0.0",
   "private": true,
-  "description": "رف اللينكات - حفظ وتصنيف اللينكات بمجلدات ومزامنة سحابية",
+  "description": "Linky - حفظ وتصنيف اللينكات بمجلدات ومزامنة سحابية",
   "engines": {
     "node": ">=18"
   }
