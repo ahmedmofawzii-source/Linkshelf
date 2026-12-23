@@ -1,9 +1,10 @@
-// رف اللينكات: service worker. Keeps the app working offline.
-// Bump CACHE_VERSION when you change files and want phones to drop the old copy immediately.
-var CACHE_VERSION = "raf-v1";
+// رف اللينكات: service worker
+var CACHE_VERSION = "raf-v2";
 var SHELL = [
   "./",
   "index.html",
+  "styles.css",
+  "app.js",
   "manifest.webmanifest",
   "icon-192.png",
   "icon-512.png",
@@ -29,7 +30,11 @@ self.addEventListener("fetch", function (event) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
 
-  // Opening the app (also when it arrives from the Share menu with ?url=...): network first, cached page when offline.
+  // Never cache API calls
+  if (url.origin === self.location.origin && url.pathname.indexOf("/api/") === 0) {
+    return;
+  }
+
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req).then(function (res) {
@@ -43,7 +48,6 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
-  // Own files and fonts: serve the cached copy fast, refresh it in the background.
   var sameOrigin = url.origin === self.location.origin;
   var isFont = url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com";
   if (sameOrigin || isFont) {

@@ -1,0 +1,9 @@
+{
+  "name": "linkshelf",
+  "version": "2.0.0",
+  "private": true,
+  "description": "رف اللينكات - حفظ وتصنيف اللينكات بمجلدات ومزامنة سحابية",
+  "engines": {
+    "node": ">=18"
+  }
+}
