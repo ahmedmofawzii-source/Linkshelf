@@ -16,6 +16,27 @@ module.exports = async function handler(req, res) {
     return res.status(401).json({ error: "Missing token" });
   }
 
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const baseUrl = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/+$/, "");
+    const anonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+    if (!baseUrl || !anonKey) {
+      return res.status(500).json({ error: "Supabase is not configured" });
+    }
+    try {
+      const upstream = await fetch(`${baseUrl}/functions/v1/linkshelf-share?action=folders`, {
+        method: "GET",
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${token}`
+        }
+      });
+      const data = await upstream.json();
+      return res.status(upstream.status).json(data);
+    } catch (err) {
+      return res.status(502).json({ error: err.message || "Upstream error" });
+    }
+  }
+
   try {
     const admin = supabaseAdmin();
     const tokenRows = await admin.select("user_tokens", {

@@ -36,6 +36,7 @@ create table if not exists public.links (
 
 create unique index if not exists links_user_url_key_uidx on public.links(user_id, url_key);
 create index if not exists links_user_folder_idx on public.links(user_id, folder_id, created_at desc);
+create index if not exists links_folder_id_idx on public.links(folder_id);
 
 -- 3. Personal Shortcut Share Tokens (for iOS Shortcuts background save)
 create table if not exists public.user_tokens (
@@ -53,53 +54,53 @@ alter table public.user_tokens enable row level security;
 -- RLS Policies: Folders
 drop policy if exists "folders_select_own" on public.folders;
 create policy "folders_select_own" on public.folders
-  for select using (auth.uid() = user_id);
+  for select to authenticated using ((select auth.uid()) = user_id);
 
 drop policy if exists "folders_insert_own" on public.folders;
 create policy "folders_insert_own" on public.folders
-  for insert with check (auth.uid() = user_id);
+  for insert to authenticated with check ((select auth.uid()) = user_id);
 
 drop policy if exists "folders_update_own" on public.folders;
 create policy "folders_update_own" on public.folders
-  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 drop policy if exists "folders_delete_own" on public.folders;
 create policy "folders_delete_own" on public.folders
-  for delete using (auth.uid() = user_id);
+  for delete to authenticated using ((select auth.uid()) = user_id);
 
 -- RLS Policies: Links
 drop policy if exists "links_select_own" on public.links;
 create policy "links_select_own" on public.links
-  for select using (auth.uid() = user_id);
+  for select to authenticated using ((select auth.uid()) = user_id);
 
 drop policy if exists "links_insert_own" on public.links;
 create policy "links_insert_own" on public.links
-  for insert with check (auth.uid() = user_id);
+  for insert to authenticated with check ((select auth.uid()) = user_id);
 
 drop policy if exists "links_update_own" on public.links;
 create policy "links_update_own" on public.links
-  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 drop policy if exists "links_delete_own" on public.links;
 create policy "links_delete_own" on public.links
-  for delete using (auth.uid() = user_id);
+  for delete to authenticated using ((select auth.uid()) = user_id);
 
 -- RLS Policies: User Tokens
 drop policy if exists "user_tokens_select_own" on public.user_tokens;
 create policy "user_tokens_select_own" on public.user_tokens
-  for select using (auth.uid() = user_id);
+  for select to authenticated using ((select auth.uid()) = user_id);
 
 drop policy if exists "user_tokens_insert_own" on public.user_tokens;
 create policy "user_tokens_insert_own" on public.user_tokens
-  for insert with check (auth.uid() = user_id);
+  for insert to authenticated with check ((select auth.uid()) = user_id);
 
 drop policy if exists "user_tokens_update_own" on public.user_tokens;
 create policy "user_tokens_update_own" on public.user_tokens
-  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 -- Auto-update updated_at
 create or replace function public.set_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
   new.updated_at = now();
   return new;
