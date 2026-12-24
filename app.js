@@ -43,6 +43,8 @@
 
   var deferredInstall = null;
   var toastTimer = null;
+  var pendingCloudLinks = [];
+  var activeQuickSave = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -265,6 +267,7 @@
   }
 
   function closeSheet() {
+    activeQuickSave = null;
     $("overlay").hidden = true;
     $("sheet").replaceChildren();
   }
@@ -420,6 +423,44 @@
         }
       }
 
+      if (pendingCloudLinks.length) {
+        var existingKeys = {};
+        cloudLinks.forEach(function (cl) {
+          existingKeys[cl.url_key || normalizeUrlKey(cl.url)] = true;
+        });
+        var toFlush = pendingCloudLinks.filter(function (p) {
+          return !existingKeys[p.item.url_key || normalizeUrlKey(p.item.url)];
+        });
+        pendingCloudLinks = [];
+        if (toFlush.length) {
+          var flushPayload = toFlush.map(function (p) {
+            var resolvedFolderId = p.item.folder_id;
+            var matchById = cloudFolders.find(function (f) { return f.id === resolvedFolderId; });
+            if (!matchById && p.folderName) {
+              var matchByName = cloudFolders.find(function (f) { return f.name === p.folderName; });
+              resolvedFolderId = matchByName ? matchByName.id : (cloudFolders[0] && cloudFolders[0].id) || null;
+            }
+            p.item.folder_id = resolvedFolderId;
+            return {
+              id: p.item.id,
+              user_id: state.user.id,
+              folder_id: resolvedFolderId,
+              url: p.item.url,
+              url_key: p.item.url_key || normalizeUrlKey(p.item.url),
+              title: p.item.title || "",
+              note: p.item.note || "",
+              thumbnail_url: p.item.thumbnail_url || "",
+              favicon_url: p.item.favicon_url || "",
+              platform: p.item.platform || detectPlatform(p.item.url).k,
+              seen: !!p.item.seen
+            };
+          });
+          var insPending = await state.supabase.from("links").insert(flushPayload).select("*");
+          var savedPending = insPending.data || flushPayload;
+          cloudLinks = savedPending.concat(cloudLinks);
+        }
+      }
+
       state.folders = cloudFolders;
       state.links = cloudLinks;
       saveLocal();
@@ -430,6 +471,9 @@
       state.syncing = false;
       updateSyncStatus();
       render();
+      if (activeQuickSave && !$("overlay").hidden) {
+        openQuickSaveSheet(activeQuickSave.urls, activeQuickSave.title);
+      }
     }
   }
 
@@ -662,6 +706,12 @@
         };
       });
       await state.supabase.from("links").insert(rows);
+    } else if (newItems.length) {
+      var chosenFolder = state.folders.find(function (f) { return f.id === folderId; });
+      var chosenFolderName = chosenFolder ? chosenFolder.name : "";
+      newItems.forEach(function (item) {
+        pendingCloudLinks.push({ item: item, folderName: chosenFolderName });
+      });
     }
 
     newItems.forEach(function (item) {
@@ -876,7 +926,7 @@
       var titleIn = el("input", {
         class: "field",
         type: "text",
-        placeholder: "عنوان مخصص (اختياري، هنجيب العنوان والصورة تلقائي)"
+        placeholder: "عنوان مخصص (اختياري)"
       });
       if (prefillTitle) titleIn.value = prefillTitle;
 
@@ -919,6 +969,188 @@
         el("div", { class: "sheet-row" }, submitBtn, el("button", { class: "ghost", type: "button", text: "إلغاء", onclick: closeSheet }))
       );
     });
+  }
+
+  function openQuickSaveSheet(urls, prefillTitle) {
+    if (!urls || !urls.length) return;
+    activeQuickSave = { urls: urls.slice(), title: prefillTitle || "" };
+    var firstUrl = urls[0];
+    var plat = detectPlatform(firstUrl);
+
+    openSheet(function (s) {
+      s.append(el("h3", { text: urls.length > 1 ? "حفظ سريع (" + urls.length + " لينكات)" : "حفظ سريع بلمسة واحدة" }));
+
+      var displayUrl = firstUrl.replace(/^https?:\/\/(www\.)?/i, "");
+      var previewTitleText =
+        prefillTitle ||
+        (urls.length > 1 ? urls.length + " روابط جاهزة للحفظ" : "رابط من " + plat.n);
+      var previewCard = el(
+        "div",
+        { class: "quick-save-preview" },
+        el("span", { class: "quick-save-badge", style: "background:" + plat.bg, text: plat.n }),
+        el(
+          "div",
+          { class: "quick-save-meta" },
+          el("div", {
+            class: "quick-save-title",
+            text: previewTitleText
+          }),
+          el("div", { class: "quick-save-url", text: displayUrl })
+        )
+      );
+      s.append(previewCard);
+
+      s.append(el("div", { class: "quick-save-label", text: "اختار المجلد وهيتحفظ فوراً:" }));
+
+      var grid = el("div", { class: "quick-folder-grid" });
+      var foldersList = state.folders.length ? state.folders : seedDefaultFolders();
+      foldersList.forEach(function (f) {
+        var chip = el(
+          "button",
+          {
+            class: "quick-folder-chip",
+            type: "button",
+            style: "--chip-color:" + (f.color || "#EC622E"),
+            onclick: async function () {
+              closeSheet();
+              var r = await addLinks(urls, f.id, prefillTitle || "");
+              if (r.added) {
+                toast("اتحفظ في " + (f.emoji || "📁") + " " + f.name);
+              } else {
+                toast("اللينك ده محفوظ عندك قبل كده");
+              }
+            }
+          },
+          el("span", { class: "chip-emoji", text: f.emoji || "📁" }),
+          el("span", { class: "chip-name", text: f.name })
+        );
+        grid.append(chip);
+      });
+
+      grid.append(
+        el(
+          "button",
+          {
+            class: "quick-folder-chip add-chip",
+            type: "button",
+            onclick: function () {
+              var savedUrls = urls.slice();
+              var savedTitle = prefillTitle || "";
+              openFolderEditor(null);
+              var prevLen = state.folders.length;
+              var checkTimer = setInterval(function () {
+                if (state.folders.length > prevLen) {
+                  clearInterval(checkTimer);
+                  openQuickSaveSheet(savedUrls, savedTitle);
+                } else if ($("overlay").hidden) {
+                  clearInterval(checkTimer);
+                }
+              }, 250);
+            }
+          },
+          el("span", { text: "+ مجلد جديد" })
+        )
+      );
+
+      s.append(grid);
+
+      s.append(
+        el(
+          "div",
+          { class: "quick-save-footer" },
+          el("button", {
+            class: "ghost",
+            type: "button",
+            text: "تعديل العنوان أو إضافة تفاصيل",
+            onclick: function () {
+              openAddLinkModal(state.activeFolderId, urls, prefillTitle || "");
+            }
+          }),
+          el("button", {
+            class: "ghost",
+            type: "button",
+            text: "إلغاء",
+            onclick: closeSheet
+          })
+        )
+      );
+    });
+  }
+
+  function openQuickPasteFallback(hintMsg) {
+    openSheet(function (s) {
+      s.append(
+        el("h3", { text: "لصق وحفظ سريع" }),
+        el("p", { text: hintMsg || "الصق اللينك هنا وهتظهرلك المجلدات فوراً بلمسة واحدة." })
+      );
+
+      var input = el("input", {
+        class: "field quick-paste-input",
+        type: "url",
+        inputmode: "url",
+        placeholder: "اضغط هنا واعمل لصق للينك..."
+      });
+      var msg = el("div", { class: "msg" });
+
+      function tryAdvance() {
+        var urls = extractLinks(input.value);
+        if (urls.length) {
+          openQuickSaveSheet(urls, "");
+          return true;
+        }
+        return false;
+      }
+
+      input.addEventListener("input", function () {
+        tryAdvance();
+      });
+
+      input.addEventListener("paste", function () {
+        setTimeout(tryAdvance, 20);
+      });
+
+      s.append(
+        input,
+        msg,
+        el(
+          "div",
+          { class: "sheet-row" },
+          el("button", {
+            class: "primary",
+            type: "button",
+            text: "متابعة للمجلدات",
+            onclick: function () {
+              if (!tryAdvance()) {
+                msg.className = "msg err";
+                msg.textContent = "الصق رابط صحيح بيبدأ بـ https";
+              }
+            }
+          }),
+          el("button", { class: "ghost", type: "button", text: "إلغاء", onclick: closeSheet })
+        )
+      );
+    });
+  }
+
+  async function handleQuickPaste() {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      try {
+        var clip = await navigator.clipboard.readText();
+        var urls = extractLinks(clip);
+        if (urls.length) {
+          var cleanTitle = String(clip || "").replace(/https?:\/\/[^\s]+/g, "").trim().slice(0, 120);
+          openQuickSaveSheet(urls, cleanTitle);
+          return;
+        }
+        if (clip && clip.trim()) {
+          openQuickPasteFallback("اللي في الحافظة مش لينك، الصق رابط هنا للحفظ الفوري.");
+          return;
+        }
+        openQuickPasteFallback("الحافظة فاضية، انسخ لينك والصقه هنا.");
+        return;
+      } catch (_) {}
+    }
+    openQuickPasteFallback("اضغط جوّه الخانة واعمل لصق وهنفتحلك المجلدات فوراً.");
   }
 
   function isIOS() {
@@ -975,66 +1207,76 @@
     if (state.user && !state.shareToken) {
       await ensureShareToken();
     }
+    var quickBase = location.origin + location.pathname.replace(/index\.html$/, "");
+    if (!quickBase.endsWith("/")) quickBase += "/";
+    var quickSavePrefix = quickBase + "?save=";
     var endpoint = location.origin + "/api/share";
     var foldersEndpoint = location.origin + "/api/shortcut-folders";
     var tok = state.shareToken || "سجّل دخول بجوجل الأول لتوليد مفتاحك";
 
     openSheet(function (s) {
       s.append(
-        el("h3", { text: "اختصار الحفظ السريع في الخلفية" }),
-        el("p", { text: "خليك فاتح تيك توك أو إنستجرام، واعمل شير للاختصار، وهيتحفظ في حسابك فورًا من غير ما يفتح المتصفح." })
+        el("h3", { text: "اختصار الآيفون السريع بدون مفتاح" }),
+        el("p", { text: "خطوة واحدة بس في تطبيق الاختصارات، من غير أي مفاتيح أو إعدادات معقدة. هتعمل شير من تيك توك أو إنستجرام وهيفتحلك شاشة اختيار المجلد بلمسة واحدة." })
       );
 
-      if (!state.user) {
-        s.append(
+      s.append(
+        el("div", { class: "token-box", text: quickSavePrefix }),
+        el(
+          "div",
+          { class: "sheet-row" },
           el("button", {
             class: "primary",
             type: "button",
-            text: "سجّل دخول بجوجل لتجهيز مفتاح الحفظ",
+            text: "نسخ الرابط السريع",
             onclick: function () {
-              closeSheet();
-              signInWithGoogle();
+              if (navigator.clipboard) navigator.clipboard.writeText(quickSavePrefix);
+              toast("اتنسخ الرابط السريع");
+            }
+          }),
+          el("button", {
+            class: "ghost",
+            type: "button",
+            text: "جرّب الحفظ السريع دلوقتي",
+            onclick: function () {
+              openQuickSaveSheet(["https://www.youtube.com/watch?v=dQw4w9WgXcQ"], "تجربة الحفظ السريع بلمسة واحدة");
             }
           })
-        );
-      } else {
-        s.append(
-          el("p", { text: "مفتاح الحفظ الشخصي بتاعك:" }),
-          el("div", { class: "token-box", text: tok }),
-          el("div", { class: "sheet-row" },
-            el("button", {
-              class: "primary",
-              type: "button",
-              text: "نسخ المفتاح",
-              onclick: function () {
-                if (navigator.clipboard) navigator.clipboard.writeText(tok);
-                toast("اتنسخ مفتاح الحفظ");
-              }
-            }),
-            state.config.shortcutUrl
-              ? el("button", {
-                  class: "ghost",
-                  type: "button",
-                  text: "ثبّت الاختصار على الآيفون",
-                  onclick: function () {
-                    if (navigator.clipboard) navigator.clipboard.writeText(tok);
-                    window.open(state.config.shortcutUrl, "_blank", "noopener");
-                  }
-                })
-              : null
-          )
-        );
-      }
-
-      s.append(
-        el("p", { text: "إعدادات الاختصار لو هتعمله على الآيفون:" }),
+        ),
         el(
           "ol",
           { class: "guide-steps" },
-          el("li", { text: "في تطبيق الاختصارات فعّل استقبال الروابط من قايمة المشاركة." }),
-          el("li", { text: "اسحب المجلدات من الرابط ده ثم أرسل الرابط والمفتاح والمجلد بالخلفية للرابط التاني." })
-        ),
-        el("div", { class: "token-box", text: foldersEndpoint + "\n" + endpoint }),
+          el("li", { text: "افتح تطبيق الاختصارات على الآيفون واضغط إضافة اختصار جديد، وسمّيه حفظ في لينكي." }),
+          el("li", { text: "اضغط على اسم الاختصار فوق ثم تفاصيل، وفعّل العرض في ورقة المشاركة لاستقبال الروابط والنصوص." }),
+          el("li", { text: "أضف خطوة واحدة بس اسمها فتح الروابط، والصق الرابط اللي فوق وحط جنبه مباشرة إدخال الاختصار." })
+        )
+      );
+
+      var adv = el(
+        "details",
+        { class: "shortcut-advanced" },
+        el("summary", { text: "إعدادات متقدمة للحفظ في الخلفية بالمفتاح" }),
+        el(
+          "div",
+          { class: "shortcut-advanced-body" },
+          el("div", { class: "token-box", text: tok }),
+          el("div", { class: "token-box", text: foldersEndpoint + "\n" + endpoint }),
+          state.user
+            ? el("button", {
+                class: "ghost",
+                type: "button",
+                text: "نسخ المفتاح السري",
+                onclick: function () {
+                  if (navigator.clipboard) navigator.clipboard.writeText(tok);
+                  toast("اتنسخ المفتاح");
+                }
+              })
+            : null
+        )
+      );
+
+      s.append(
+        adv,
         el("button", { class: "ghost", type: "button", text: "إغلاق", onclick: closeSheet })
       );
     });
@@ -1502,28 +1744,46 @@
     renderQuickStrip();
   }
 
-  /* Incoming Web Share (?url=...) */
+  /* Incoming Web Share (?save=... or ?url=...) */
   function handleIncomingShare() {
+    var rawSearch = location.search || "";
     var p;
     try {
-      p = new URLSearchParams(location.search);
+      p = new URLSearchParams(rawSearch);
     } catch (_) {
       return;
     }
+
+    var saveRaw = "";
+    if (rawSearch.indexOf("?save=") === 0) {
+      saveRaw = rawSearch.slice(6);
+      try {
+        saveRaw = decodeURIComponent(saveRaw);
+      } catch (_) {}
+    } else {
+      saveRaw = p.get("save") || "";
+    }
+
     var url = p.get("url") || "";
     var text = p.get("text") || "";
     var title = p.get("title") || "";
-    if (!url && !text && !title) return;
-    var urls = extractLinks([url, text, title].join(" "));
+    if (!saveRaw && !url && !text && !title) return;
+
+    var combined = [saveRaw, url, text, title].filter(Boolean).join(" ");
+    var urls = extractLinks(combined);
     try {
       history.replaceState(null, "", location.pathname);
     } catch (_) {}
     if (!urls.length) return;
-    var hint = title.replace(/https?:\/\/[^\s]+/g, "").trim() || text.replace(/https?:\/\/[^\s]+/g, "").trim();
-    openAddLinkModal(state.activeFolderId, urls, hint.slice(0, 120));
+    var hint =
+      title.replace(/https?:\/\/[^\s]+/g, "").trim() ||
+      text.replace(/https?:\/\/[^\s]+/g, "").trim() ||
+      saveRaw.replace(/https?:\/\/[^\s]+/g, "").trim();
+    openQuickSaveSheet(urls, hint.slice(0, 120));
   }
 
   /* Wire Up Events */
+  if ($("btnQuickPaste")) $("btnQuickPaste").addEventListener("click", handleQuickPaste);
   $("btnNewFolder").addEventListener("click", function () { openFolderEditor(null); });
   $("btnGoogleLogin").addEventListener("click", signInWithGoogle);
   $("btnAddToScreen").addEventListener("click", openAddToScreenGuide);
@@ -1533,6 +1793,18 @@
   $("navSearch").addEventListener("click", function () { state.view = "search"; state.filterSeen = "all"; render(); });
   $("navAdd").addEventListener("click", function () { openAddLinkModal(state.activeFolderId); });
   $("navAccount").addEventListener("click", openAccountSheet);
+
+  document.addEventListener("paste", function (e) {
+    if (!$("overlay").hidden) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || (document.activeElement && document.activeElement.isContentEditable)) return;
+    var pasted = (e.clipboardData && e.clipboardData.getData("text")) || "";
+    var urls = extractLinks(pasted);
+    if (!urls.length) return;
+    e.preventDefault();
+    var cleanTitle = pasted.replace(/https?:\/\/[^\s]+/g, "").trim().slice(0, 120);
+    openQuickSaveSheet(urls, cleanTitle);
+  });
 
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();

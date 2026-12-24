@@ -1162,6 +1162,160 @@ textarea.field {
   color: var(--danger);
 }
 
+/* Quick Save Sheet (1-tap folder picker + instant paste) */
+.quick-save-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.quick-save-badge {
+  flex: none;
+  padding: 6px 11px;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.quick-save-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quick-save-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-save-url {
+  font-size: 12px;
+  color: var(--muted);
+  direction: ltr;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-save-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.quick-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.quick-folder-chip {
+  --chip-color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--chip-color) 42%, var(--glass-border));
+  background: color-mix(in srgb, var(--chip-color) 15%, var(--glass-bg));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  text-align: right;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.quick-folder-chip:hover,
+.quick-folder-chip:active {
+  transform: translateY(-2px) scale(0.99);
+  border-color: var(--chip-color);
+  background: color-mix(in srgb, var(--chip-color) 26%, var(--glass-bg));
+}
+
+.quick-folder-chip .chip-emoji {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  flex: none;
+  background: color-mix(in srgb, var(--chip-color) 26%, transparent);
+}
+
+.quick-folder-chip .chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-folder-chip.add-chip {
+  grid-column: 1 / -1;
+  border-style: dashed;
+  border-color: var(--line);
+  background: var(--glass-bg);
+  color: var(--muted);
+  justify-content: center;
+}
+
+.quick-save-footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.quick-paste-input {
+  width: 100%;
+  font-size: 15px;
+  padding: 13px 14px;
+}
+
+.shortcut-advanced {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: var(--glass-bg);
+}
+
+.shortcut-advanced summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  list-style: none;
+}
+
+.shortcut-advanced[open] summary {
+  margin-bottom: 10px;
+}
+
+.shortcut-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 svg.i {
   width: 17px;
   height: 17px;
