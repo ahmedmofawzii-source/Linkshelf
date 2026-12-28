@@ -83,12 +83,64 @@ function extractYouTubeId(parsed) {
 
 function decodeHtml(str) {
   return String(str || "")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
+    .replace(/&#x([0-9a-fA-F]+);/g, function (_, hex) {
+      var cp = parseInt(hex, 16);
+      try { return Number.isFinite(cp) ? String.fromCodePoint(cp) : ""; } catch (_) { return ""; }
+    })
+    .replace(/&#(\d+);/g, function (_, dec) {
+      var cp = parseInt(dec, 10);
+      try { return Number.isFinite(cp) ? String.fromCodePoint(cp) : ""; } catch (_) { return ""; }
+    })
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&mdash;|&ndash;/gi, "-")
+    .replace(/&hellip;/gi, "...")
+    .replace(/&laquo;|&raquo;/gi, "")
     .trim();
+}
+
+function cleanAutoTitle(raw, fallbackHost) {
+  var s = decodeHtml(raw || "");
+  if (!s) return "";
+
+  // Remove zero-width, control, and replacement chars
+  s = s.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFFD]/g, " ");
+  // Remove embedded URLs and hashtag walls
+  s = s.replace(/https?:\/\/\S+/gi, " ");
+  s = s.replace(/(^|\s)#[^\s#]+/g, " ");
+  // Strip common platform suffixes
+  s = s
+    .replace(/\s*[-|–—•·:]\s*(YouTube|TikTok|Instagram|Facebook|X|Twitter|Threads|LinkedIn|Reddit|Pinterest|يوتيوب|تيك توك|إنستجرام|فيسبوك)\s*$/i, "")
+    .replace(/\s+on\s+(TikTok|Instagram|X|Twitter|Facebook|YouTube)\s*$/i, "")
+    .replace(/^[^:]{1,40}\s+on\s+(Instagram|TikTok|X|Facebook):\s*/i, "");
+
+  // Take first clean line or primary clause before decorative separators
+  s = s.split(/\r?\n/)[0].trim();
+  // Remove repetitive decorative symbols while keeping Arabic/Latin/digits & basic punctuation
+  s = s.replace(/[^\p{L}\p{N}\s.,،؟?!'"\-–—()]/gu, " ");
+  s = s.replace(/([.,،؟?!\-–—])\1{1,}/g, "$1");
+  s = s.replace(/^[\s.,،؟?!'"\-–—()]+|[\s.,،؟?!'"\-–—()]+$/g, "");
+  s = s.replace(/\s+/g, " ").trim();
+
+  // Require at least 2 real letters/numbers (reject garbled symbol-only strings)
+  var letterCount = (s.match(/[\p{L}\p{N}]/gu) || []).length;
+  if (letterCount < 2) {
+    return fallbackHost || "";
+  }
+
+  // Keep concise: max 9 words or 68 chars
+  var words = s.split(" ");
+  if (words.length > 9) {
+    s = words.slice(0, 9).join(" ");
+  }
+  if (s.length > 68) {
+    s = s.slice(0, 68).replace(/\s+\S*$/, "").trim();
+  }
+  return s;
 }
 
 function parseMeta(html, baseUrl) {
@@ -138,12 +190,22 @@ function parseMeta(html, baseUrl) {
     const rel = (relM[1] || relM[2] || "").toLowerCase();
     const href = resolve(hrefM[1] || hrefM[2]);
     if (!href) continue;
+    if (rel === "image_src" && !result.thumbnail_url) {
+      result.thumbnail_url = href;
+    }
     if (rel.includes("apple-touch-icon")) {
       result.favicon_url = href;
-      break;
+      continue;
     }
     if (rel.includes("icon") && !result.favicon_url) {
       result.favicon_url = href;
+    }
+  }
+
+  if (!result.thumbnail_url) {
+    const ldImg = html.match(/"image"\s*:\s*"(https?:\/\/[^"]+)"/i);
+    if (ldImg && ldImg[1]) {
+      result.thumbnail_url = resolve(ldImg[1]);
     }
   }
 
@@ -164,6 +226,7 @@ async function fetchLinkPreview(rawUrl) {
   const parsed = validatePublicUrl(rawUrl);
   const url = parsed.toString();
   const platform = detectPlatform(url);
+  const cleanHost = parsed.hostname.replace(/^www\./, "");
   const fallbackFavicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=128`;
 
   // 1. YouTube fast-path (guaranteed thumbnail + oEmbed title)
@@ -178,7 +241,7 @@ async function fetchLinkPreview(rawUrl) {
       );
       if (r.ok) {
         const data = await r.json();
-        title = data.title || "";
+        title = cleanAutoTitle(data.title || "", cleanHost);
       }
     } catch (_) {}
     return {
@@ -203,7 +266,7 @@ async function fetchLinkPreview(rawUrl) {
         return {
           url,
           platform,
-          title: data.title || data.author_name || "",
+          title: cleanAutoTitle(data.title || data.author_name || "", cleanHost),
           thumbnail_url: data.thumbnail_url || "",
           favicon_url: fallbackFavicon
         };
@@ -233,7 +296,7 @@ async function fetchLinkPreview(rawUrl) {
       const text = await res.text();
       const headSlice = text.slice(0, 120000);
       const parsedMeta = parseMeta(headSlice, res.url || url);
-      title = parsedMeta.title || "";
+      title = cleanAutoTitle(parsedMeta.title || "", cleanHost);
       thumbnail_url = parsedMeta.thumbnail_url || "";
       if (parsedMeta.favicon_url) favicon_url = parsedMeta.favicon_url;
     }

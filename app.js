@@ -23,16 +23,23 @@
     ext: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7M10 14 21 3M18 14v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg>',
     trash: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
     dots: '<svg class="i" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
-    back: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>'
+    back: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+    home: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>',
+    edit: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    sort: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h13M3 12h9M3 18h5"/><path d="m17 14 3 3 3-3M20 7v10"/></svg>',
+    image: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>'
   };
 
   var state = {
     folders: [],
     links: [],
-    view: "folders", // "folders" | "folder" | "unseen" | "search"
+    view: "folders", // "folders" | "folder"
     activeFolderId: null,
     filterSeen: "all",
+    sortOrder: "newest", // "newest" | "oldest"
+    reorderMode: false,
     q: "",
+    homeQ: "",
     config: { configured: false, supabaseUrl: "", supabaseAnonKey: "", shortcutUrl: "" },
     user: null,
     shareToken: "",
@@ -45,6 +52,7 @@
   var toastTimer = null;
   var pendingCloudLinks = [];
   var activeQuickSave = null;
+  var retriedThumbs = {};
 
   function $(id) {
     return document.getElementById(id);
@@ -125,6 +133,149 @@
     } catch (_) {
       return String(url || "").slice(0, 44);
     }
+  }
+
+  function cleanClientTitle(raw, url) {
+    var s = String(raw || "");
+    if (!s) return "";
+    // Decode basic numeric/named HTML entities if any slipped through
+    s = s
+      .replace(/&#x([0-9a-fA-F]+);/g, function (_, hex) {
+        var cp = parseInt(hex, 16);
+        try { return isFinite(cp) ? String.fromCodePoint(cp) : ""; } catch (_) { return ""; }
+      })
+      .replace(/&#(\d+);/g, function (_, dec) {
+        var cp = parseInt(dec, 10);
+        try { return isFinite(cp) ? String.fromCodePoint(cp) : ""; } catch (_) { return ""; }
+      })
+      .replace(/&amp;/g, "&")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&nbsp;/gi, " ");
+
+    s = s.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFFD]/g, " ");
+    s = s.replace(/https?:\/\/\S+/gi, " ");
+    s = s.replace(/(^|\s)#[^\s#]+/g, " ");
+    s = s
+      .replace(/\s*[-|–—•·:]\s*(YouTube|TikTok|Instagram|Facebook|X|Twitter|Threads|LinkedIn|Reddit|Pinterest|يوتيوب|تيك توك|إنستجرام|فيسبوك)\s*$/i, "")
+      .replace(/\s+on\s+(TikTok|Instagram|X|Twitter|Facebook|YouTube)\s*$/i, "")
+      .replace(/^[^:]{1,40}\s+on\s+(Instagram|TikTok|X|Facebook):\s*/i, "");
+
+    s = s.split(/\r?\n/)[0].trim();
+    try {
+      s = s.replace(/[^\p{L}\p{N}\s.,،؟?!'"\-–—()]/gu, " ");
+    } catch (_) {
+      s = s.replace(/[^\w\u0600-\u06FF\s.,،؟?!'"\-()]/g, " ");
+    }
+    s = s.replace(/([.,،؟?!\-–—])\1{1,}/g, "$1");
+    s = s.replace(/^[\s.,،؟?!'"\-–—()]+|[\s.,،؟?!'"\-–—()]+$/g, "");
+    s = s.replace(/\s+/g, " ").trim();
+
+    var letterCount = 0;
+    try {
+      letterCount = (s.match(/[\p{L}\p{N}]/gu) || []).length;
+    } catch (_) {
+      letterCount = (s.match(/[A-Za-z0-9\u0600-\u06FF]/g) || []).length;
+    }
+    if (letterCount < 2) {
+      return url ? shortUrl(url) : "";
+    }
+
+    var words = s.split(" ");
+    if (words.length > 9) s = words.slice(0, 9).join(" ");
+    if (s.length > 68) s = s.slice(0, 68).replace(/\s+\S*$/, "").trim();
+    return s;
+  }
+
+  function escapeSvgText(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function buildSvgFallbackThumb(url, title) {
+    var plat = detectPlatform(url || "");
+    var gradMap = {
+      tiktok: ["#087f8c", "#0aa9b8"],
+      insta: ["#b02558", "#e1306c"],
+      yt: ["#b71c1c", "#e03131"],
+      fb: ["#2b44b8", "#3b5bdb"],
+      x: ["#1e2229", "#495057"],
+      web: ["#d95121", "#ec622e"]
+    };
+    var colors = gradMap[plat.k] || gradMap.web;
+    var host = "";
+    try { host = new URL(url).hostname.replace(/^www\./, ""); } catch (_) { host = "linky"; }
+    var headline = escapeSvgText((title || plat.n || host).slice(0, 34));
+    var sub = escapeSvgText(host.slice(0, 36));
+    var svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="' + colors[0] + '"/>' +
+      '<stop offset="100%" stop-color="' + colors[1] + '"/>' +
+      '</linearGradient></defs>' +
+      '<rect width="640" height="360" fill="url(#g)"/>' +
+      '<circle cx="550" cy="70" r="120" fill="rgba(255,255,255,0.12)"/>' +
+      '<circle cx="95" cy="310" r="145" fill="rgba(0,0,0,0.12)"/>' +
+      '<rect x="44" y="42" rx="18" width="136" height="36" fill="rgba(255,255,255,0.2)"/>' +
+      '<text x="112" y="66" fill="#ffffff" font-family="sans-serif" font-size="18" font-weight="700" text-anchor="middle">' + escapeSvgText(plat.n) + '</text>' +
+      '<text x="320" y="192" fill="#ffffff" font-family="sans-serif" font-size="30" font-weight="700" text-anchor="middle">' + headline + '</text>' +
+      '<text x="320" y="236" fill="rgba(255,255,255,0.85)" font-family="sans-serif" font-size="19" text-anchor="middle">' + sub + '</text>' +
+      '</svg>';
+    return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+  }
+
+  function getThumbDisplaySrc(thumbUrl) {
+    if (!thumbUrl) return "";
+    if (thumbUrl.indexOf("data:image/") === 0 || thumbUrl.indexOf("/") === 0) return thumbUrl;
+    if (!/^https?:$/i.test(location.protocol)) return thumbUrl;
+    try {
+      var u = new URL(thumbUrl);
+      var h = u.hostname.toLowerCase();
+      // YouTube thumbnails are public and never hotlink-blocked on mobile Safari
+      if (h === "i.ytimg.com" || h === "img.youtube.com") return thumbUrl;
+      return "/api/thumb?url=" + encodeURIComponent(thumbUrl);
+    } catch (_) {
+      return thumbUrl;
+    }
+  }
+
+  function compressUploadedImage(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.type || file.type.indexOf("image/") !== 0) {
+        reject(new Error("not image"));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = reject;
+        img.onload = function () {
+          var maxW = 640;
+          var scale = img.width > maxW ? maxW / img.width : 1;
+          var w = Math.max(1, Math.round(img.width * scale));
+          var h = Math.max(1, Math.round(img.height * scale));
+          var canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          try {
+            var out = canvas.toDataURL("image/jpeg", 0.78);
+            resolve(out);
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function getContrastPalette(hex) {
@@ -257,19 +408,24 @@
     $("toast").hidden = true;
   }
 
-  function openSheet(builder) {
+  function openSheet(builder, opts) {
     var s = $("sheet");
+    s.className = "sheet" + (opts && opts.className ? " " + opts.className : "");
     s.replaceChildren();
     builder(s);
     $("overlay").hidden = false;
-    var first = s.querySelector("input, textarea, select, button");
-    if (first) first.focus();
+    if (!opts || !opts.noAutoFocus) {
+      var first = s.querySelector("input, textarea, select, button");
+      if (first) first.focus();
+    }
   }
 
   function closeSheet() {
     activeQuickSave = null;
     $("overlay").hidden = true;
-    $("sheet").replaceChildren();
+    var s = $("sheet");
+    s.className = "sheet";
+    s.replaceChildren();
   }
 
   $("overlay").addEventListener("click", function (e) {
@@ -567,13 +723,15 @@
   }
 
   /* Preview / Thumbnail Enrichment */
-  async function enrichLink(link) {
+  async function enrichLink(link, forceRefresh) {
     try {
       var res = await fetch("/api/preview?url=" + encodeURIComponent(link.url));
       if (!res.ok) return;
       var data = await res.json();
       var changed = false;
-      if (data.thumbnail_url && !link.thumbnail_url) {
+      var hasCustomThumb = link.thumbnail_url && link.thumbnail_url.indexOf("data:image/jpeg") === 0;
+      var hasFallbackSvg = link.thumbnail_url && link.thumbnail_url.indexOf("data:image/svg+xml") === 0;
+      if (data.thumbnail_url && (!link.thumbnail_url || hasFallbackSvg || (forceRefresh && !hasCustomThumb))) {
         link.thumbnail_url = data.thumbnail_url;
         changed = true;
       }
@@ -582,11 +740,18 @@
         changed = true;
       }
       if (data.title && !link.title) {
-        link.title = data.title;
-        changed = true;
+        var cleaned = cleanClientTitle(data.title, link.url);
+        if (cleaned) {
+          link.title = cleaned;
+          changed = true;
+        }
       }
       if (data.platform && link.platform !== data.platform) {
         link.platform = data.platform;
+        changed = true;
+      }
+      if (!link.thumbnail_url) {
+        link.thumbnail_url = buildSvgFallbackThumb(link.url, link.title);
         changed = true;
       }
       if (changed) {
@@ -633,6 +798,43 @@
     }
   }
 
+  async function persistFolderOrder() {
+    state.folders.forEach(function (f, i) {
+      f.position = i;
+    });
+    saveLocal();
+    if (state.supabase && state.user) {
+      await Promise.all(
+        state.folders.map(function (f, i) {
+          return state.supabase
+            .from("folders")
+            .update({ position: i })
+            .eq("id", f.id)
+            .eq("user_id", state.user.id);
+        })
+      );
+    }
+  }
+
+  async function updateLinkItem(link, patch) {
+    if (patch.title !== undefined) link.title = patch.title;
+    if (patch.thumbnail_url !== undefined) link.thumbnail_url = patch.thumbnail_url;
+    if (patch.folder_id !== undefined) link.folder_id = patch.folder_id;
+    saveLocal();
+    render();
+    if (state.supabase && state.user) {
+      await state.supabase
+        .from("links")
+        .update({
+          title: link.title,
+          thumbnail_url: link.thumbnail_url,
+          folder_id: link.folder_id
+        })
+        .eq("id", link.id)
+        .eq("user_id", state.user.id);
+    }
+  }
+
   async function deleteFolder(folder) {
     var idx = state.folders.findIndex(function (f) { return f.id === folder.id; });
     if (idx === -1) return;
@@ -652,7 +854,7 @@
     toast("اتمسح المجلد");
   }
 
-  async function addLinks(urls, folderId, customTitle) {
+  async function addLinks(urls, folderId, customTitle, customThumb) {
     var have = {};
     state.links.forEach(function (l) {
       have[l.url_key || normalizeUrlKey(l.url)] = true;
@@ -668,14 +870,16 @@
         return;
       }
       have[k] = true;
+      var itemTitle = urls.length === 1 ? (customTitle || "") : "";
+      var itemThumb = (urls.length === 1 && customThumb) ? customThumb : buildSvgFallbackThumb(u, itemTitle);
       var item = {
         id: uuid(),
         folder_id: folderId || null,
         url: u,
         url_key: k,
-        title: urls.length === 1 ? customTitle || "" : "",
+        title: itemTitle,
         note: "",
-        thumbnail_url: "",
+        thumbnail_url: itemThumb,
         favicon_url: "",
         platform: detectPlatform(u).k,
         seen: false,
@@ -715,7 +919,8 @@
     }
 
     newItems.forEach(function (item) {
-      enrichLink(item);
+      var needsEnrich = !item.title || !item.thumbnail_url || item.thumbnail_url.indexOf("data:image/svg+xml") === 0;
+      if (needsEnrich) enrichLink(item, false);
     });
 
     return { added: added, dup: dup };
@@ -972,48 +1177,85 @@
   }
 
   function openQuickSaveSheet(urls, prefillTitle) {
-    if (!urls || !urls.length) return;
-    activeQuickSave = { urls: urls.slice(), title: prefillTitle || "" };
-    var firstUrl = urls[0];
-    var plat = detectPlatform(firstUrl);
+    var initialUrls = Array.isArray(urls) ? urls.filter(Boolean) : [];
+    activeQuickSave = { urls: initialUrls.slice(), title: prefillTitle || "" };
+
+    var draft = {
+      urls: initialUrls.slice(),
+      title: prefillTitle ? cleanClientTitle(prefillTitle, initialUrls[0]) : "",
+      userEditedTitle: false,
+      thumbUrl: initialUrls[0] ? buildSvgFallbackThumb(initialUrls[0], prefillTitle || "") : "",
+      userUploadedThumb: false,
+      loadingPreview: false,
+      editOpen: false
+    };
+
+    var fetchToken = 0;
 
     openSheet(function (s) {
-      s.append(el("h3", { text: urls.length > 1 ? "حفظ سريع (" + urls.length + " لينكات)" : "حفظ سريع بلمسة واحدة" }));
+      s.append(el("h3", { text: "حفظ سريع" }));
 
-      var displayUrl = firstUrl.replace(/^https?:\/\/(www\.)?/i, "");
-      var previewTitleText =
-        prefillTitle ||
-        (urls.length > 1 ? urls.length + " روابط جاهزة للحفظ" : "رابط من " + plat.n);
-      var previewCard = el(
-        "div",
-        { class: "quick-save-preview" },
-        el("span", { class: "quick-save-badge", style: "background:" + plat.bg, text: plat.n }),
-        el(
-          "div",
-          { class: "quick-save-meta" },
-          el("div", {
-            class: "quick-save-title",
-            text: previewTitleText
-          }),
-          el("div", { class: "quick-save-url", text: displayUrl })
-        )
-      );
-      s.append(previewCard);
+      // Top 1-line URL bar (16px font so zero iOS zoom)
+      var urlInput = el("input", {
+        class: "field",
+        type: "url",
+        inputmode: "url",
+        placeholder: "الصق اللينك هنا...",
+        value: draft.urls.join(" ")
+      });
 
-      s.append(el("div", { class: "quick-save-label", text: "اختار المجلد وهيتحفظ فوراً:" }));
+      var pasteMiniBtn = el("button", {
+        class: "qs-paste-mini",
+        type: "button",
+        text: "لصق",
+        onclick: async function () {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            try {
+              var txt = await navigator.clipboard.readText();
+              var found = extractLinks(txt);
+              if (found.length) {
+                urlInput.value = found.join(" ");
+                setUrls(found);
+                return;
+              }
+            } catch (_) {}
+          }
+          urlInput.focus();
+          toast("اضغط جوّه الخانة واعمل لصق");
+        }
+      });
 
-      var grid = el("div", { class: "quick-folder-grid" });
+      s.append(el("div", { class: "qs-url-bar" }, urlInput, pasteMiniBtn));
+
+      // Split layout (RTL: first child = Right column = Folders; second child = Left column = Card Preview + Edit)
+      var split = el("div", { class: "qs-split" });
+
+      // RIGHT COLUMN: Colored Categories / Folders
+      var foldersCol = el("div", { class: "qs-folders-col" });
+      foldersCol.append(el("div", { class: "quick-save-label", text: "اختار المجلد" }));
+      var foldersListEl = el("div", { class: "qs-folders-list" });
       var foldersList = state.folders.length ? state.folders : seedDefaultFolders();
+
       foldersList.forEach(function (f) {
+        var isCurrent = state.view === "folder" && state.activeFolderId === f.id;
         var chip = el(
           "button",
           {
-            class: "quick-folder-chip",
+            class: "quick-folder-chip" + (isCurrent ? " active-hint" : ""),
             type: "button",
             style: "--chip-color:" + (f.color || "#EC622E"),
             onclick: async function () {
+              var parsed = extractLinks(urlInput.value);
+              var targetUrls = parsed.length ? parsed : draft.urls;
+              if (!targetUrls.length) {
+                toast("الصق رابط صحيح الأول");
+                urlInput.focus();
+                return;
+              }
+              var finalTitle = draft.title.trim() || cleanClientTitle("", targetUrls[0]);
+              var finalThumb = draft.thumbUrl || buildSvgFallbackThumb(targetUrls[0], finalTitle);
               closeSheet();
-              var r = await addLinks(urls, f.id, prefillTitle || "");
+              var r = await addLinks(targetUrls, f.id, finalTitle, finalThumb);
               if (r.added) {
                 toast("اتحفظ في " + (f.emoji || "📁") + " " + f.name);
               } else {
@@ -1024,18 +1266,18 @@
           el("span", { class: "chip-emoji", text: f.emoji || "📁" }),
           el("span", { class: "chip-name", text: f.name })
         );
-        grid.append(chip);
+        foldersListEl.append(chip);
       });
 
-      grid.append(
+      foldersListEl.append(
         el(
           "button",
           {
             class: "quick-folder-chip add-chip",
             type: "button",
             onclick: function () {
-              var savedUrls = urls.slice();
-              var savedTitle = prefillTitle || "";
+              var savedUrls = draft.urls.slice();
+              var savedTitle = draft.title;
               openFolderEditor(null);
               var prevLen = state.folders.length;
               var checkTimer = setInterval(function () {
@@ -1052,105 +1294,290 @@
         )
       );
 
-      s.append(grid);
+      foldersCol.append(foldersListEl);
+
+      // LEFT COLUMN: Live Card Preview + Mandatory Thumbnail + Edit Button underneath
+      var previewCol = el("div", { class: "qs-preview-col" });
+      previewCol.append(el("div", { class: "quick-save-label", text: "معاينة الكرت" }));
+
+      var cardPreview = el("div", { class: "qs-card-preview" });
+      var thumbWrap = el("div", { class: "qs-card-thumb" });
+      var thumbImg = el("img", { alt: "معاينة الصورة المصغرة", referrerpolicy: "no-referrer" });
+      var loadingOverlay = el("div", { class: "qs-card-loading", text: "جاري سحب الصورة..." });
+      loadingOverlay.hidden = true;
+      var platBadge = el("span", { class: "thumb-plat" });
+      thumbWrap.append(thumbImg, loadingOverlay, platBadge);
+
+      var cardTitleEl = el("h4", { class: "qs-card-title" });
+      var cardDomainEl = el("div", { class: "qs-card-domain" });
+      cardPreview.append(
+        thumbWrap,
+        el("div", { class: "qs-card-body" }, cardTitleEl, cardDomainEl)
+      );
+
+      var editBtn = el("button", {
+        class: "qs-edit-btn",
+        type: "button",
+        "aria-expanded": "false",
+        html: ICON.edit + "تعديل",
+        onclick: function () {
+          draft.editOpen = !draft.editOpen;
+          editPanel.hidden = !draft.editOpen;
+          editBtn.setAttribute("aria-expanded", draft.editOpen ? "true" : "false");
+          if (draft.editOpen) titleEditIn.value = draft.title;
+        }
+      });
+
+      previewCol.append(cardPreview, editBtn);
+      split.append(foldersCol, previewCol);
+      s.append(split);
+
+      // Inline Edit Panel (title rename + custom thumbnail upload from device)
+      var editPanel = el("div", { class: "qs-edit-panel", hidden: true });
+      var titleEditIn = el("input", {
+        class: "field",
+        type: "text",
+        placeholder: "اكتب عنوان مخصص للينك...",
+        value: draft.title
+      });
+      titleEditIn.addEventListener("input", function () {
+        draft.title = titleEditIn.value;
+        draft.userEditedTitle = true;
+        refreshPreviewUI();
+      });
+
+      var thumbFileIn = el("input", { type: "file", accept: "image/*", hidden: true });
+      thumbFileIn.addEventListener("change", async function () {
+        var file = thumbFileIn.files && thumbFileIn.files[0];
+        if (!file) return;
+        try {
+          var dataUrl = await compressUploadedImage(file);
+          draft.thumbUrl = dataUrl;
+          draft.userUploadedThumb = true;
+          refreshPreviewUI();
+          toast("تم تحديث الصورة المصغرة");
+        } catch (_) {
+          toast("تعذر قراءة الصورة، جرّب صورة تانية");
+        }
+        thumbFileIn.value = "";
+      });
+
+      var uploadThumbBtn = el("button", {
+        class: "qs-upload-btn",
+        type: "button",
+        html: ICON.image + "تغيير الصورة المصغرة من جهازي",
+        onclick: function () {
+          thumbFileIn.click();
+        }
+      });
+
+      editPanel.append(
+        el("div", { class: "quick-save-label", text: "تعديل العنوان أو الصورة" }),
+        titleEditIn,
+        uploadThumbBtn,
+        thumbFileIn
+      );
+      s.append(editPanel);
 
       s.append(
         el(
           "div",
           { class: "quick-save-footer" },
-          el("button", {
-            class: "ghost",
-            type: "button",
-            text: "تعديل العنوان أو إضافة تفاصيل",
-            onclick: function () {
-              openAddLinkModal(state.activeFolderId, urls, prefillTitle || "");
-            }
-          }),
-          el("button", {
-            class: "ghost",
-            type: "button",
-            text: "إلغاء",
-            onclick: closeSheet
-          })
+          el("button", { class: "ghost", type: "button", text: "إغلاق", onclick: closeSheet })
         )
       );
-    });
-  }
 
-  function openQuickPasteFallback(hintMsg) {
-    openSheet(function (s) {
-      s.append(
-        el("h3", { text: "لصق وحفظ سريع" }),
-        el("p", { text: hintMsg || "الصق اللينك هنا وهتظهرلك المجلدات فوراً بلمسة واحدة." })
-      );
+      function refreshPreviewUI() {
+        var u = draft.urls[0] || "";
+        var plat = detectPlatform(u);
+        var fallbackSvg = buildSvgFallbackThumb(u || "https://linkshelf-pi.vercel.app", draft.title || (u ? plat.n : "لينكي"));
+        var displaySrc = draft.thumbUrl ? getThumbDisplaySrc(draft.thumbUrl) : fallbackSvg;
 
-      var input = el("input", {
-        class: "field quick-paste-input",
-        type: "url",
-        inputmode: "url",
-        placeholder: "اضغط هنا واعمل لصق للينك..."
-      });
-      var msg = el("div", { class: "msg" });
+        thumbImg.onerror = function () {
+          if (draft.thumbUrl && thumbImg.src !== draft.thumbUrl && draft.thumbUrl.indexOf("http") === 0) {
+            thumbImg.onerror = function () {
+              thumbImg.onerror = null;
+              thumbImg.src = fallbackSvg;
+            };
+            thumbImg.src = draft.thumbUrl;
+          } else {
+            thumbImg.onerror = null;
+            thumbImg.src = fallbackSvg;
+          }
+        };
+        thumbImg.src = displaySrc;
+        loadingOverlay.hidden = !draft.loadingPreview;
 
-      function tryAdvance() {
-        var urls = extractLinks(input.value);
-        if (urls.length) {
-          openQuickSaveSheet(urls, "");
-          return true;
-        }
-        return false;
+        platBadge.replaceChildren(
+          el("span", { class: "dot", style: "background:var(--p-" + plat.k + ")" }),
+          document.createTextNode(u ? plat.n : "لينكي")
+        );
+
+        cardTitleEl.textContent = draft.title.trim() || (u ? shortUrl(u) : "الصق رابط عشان تشوف المعاينة");
+        cardDomainEl.textContent = u ? shortUrl(u) : "بانتظار الرابط...";
       }
 
-      input.addEventListener("input", function () {
-        tryAdvance();
+      async function fetchLivePreview(targetUrl) {
+        if (!targetUrl) return;
+        var myTok = ++fetchToken;
+        draft.loadingPreview = true;
+        refreshPreviewUI();
+        try {
+          var res = await fetch("/api/preview?url=" + encodeURIComponent(targetUrl));
+          if (myTok !== fetchToken) return;
+          if (res.ok) {
+            var data = await res.json();
+            if (myTok !== fetchToken) return;
+            if (!draft.userEditedTitle && data.title) {
+              var cleaned = cleanClientTitle(data.title, targetUrl);
+              if (cleaned) {
+                draft.title = cleaned;
+                titleEditIn.value = cleaned;
+              }
+            }
+            if (!draft.userUploadedThumb && data.thumbnail_url) {
+              draft.thumbUrl = data.thumbnail_url;
+            }
+          }
+        } catch (_) {}
+        if (myTok !== fetchToken) return;
+        if (!draft.thumbUrl) {
+          draft.thumbUrl = buildSvgFallbackThumb(targetUrl, draft.title);
+        }
+        draft.loadingPreview = false;
+        refreshPreviewUI();
+      }
+
+      function setUrls(nextUrls) {
+        draft.urls = nextUrls.slice();
+        activeQuickSave = { urls: nextUrls.slice(), title: draft.title };
+        if (!draft.userUploadedThumb && nextUrls[0]) {
+          draft.thumbUrl = buildSvgFallbackThumb(nextUrls[0], draft.title);
+        }
+        refreshPreviewUI();
+        if (nextUrls[0]) fetchLivePreview(nextUrls[0]);
+      }
+
+      urlInput.addEventListener("input", function () {
+        var found = extractLinks(urlInput.value);
+        if (found.length && found[0] !== draft.urls[0]) {
+          setUrls(found);
+        } else if (!found.length) {
+          draft.urls = [];
+          refreshPreviewUI();
+        }
       });
 
-      input.addEventListener("paste", function () {
-        setTimeout(tryAdvance, 20);
+      urlInput.addEventListener("paste", function () {
+        setTimeout(function () {
+          var found = extractLinks(urlInput.value);
+          if (found.length) setUrls(found);
+        }, 20);
+      });
+
+      refreshPreviewUI();
+      if (draft.urls[0]) {
+        fetchLivePreview(draft.urls[0]);
+      }
+    }, { className: "qs-sheet", noAutoFocus: true });
+  }
+
+  function openLinkEditor(link) {
+    var draftThumb = link.thumbnail_url || buildSvgFallbackThumb(link.url, link.title);
+    openSheet(function (s) {
+      s.append(el("h3", { text: "تعديل اللينك" }));
+
+      var thumbBox = el("div", { class: "qs-card-thumb", style: "border-radius:14px;" });
+      var previewImg = el("img", {
+        src: getThumbDisplaySrc(draftThumb),
+        alt: link.title || "معاينة",
+        referrerpolicy: "no-referrer"
+      });
+      previewImg.onerror = function () {
+        previewImg.onerror = null;
+        previewImg.src = buildSvgFallbackThumb(link.url, link.title);
+      };
+      thumbBox.append(previewImg);
+
+      var titleIn = el("input", {
+        class: "field",
+        type: "text",
+        placeholder: "عنوان اللينك",
+        value: link.title || ""
+      });
+
+      var folderSel = el("select", { class: "field" });
+      state.folders.forEach(function (f) {
+        folderSel.append(el("option", { value: f.id, text: (f.emoji || "📁") + " " + f.name }));
+      });
+      if (link.folder_id) folderSel.value = link.folder_id;
+
+      var fileIn = el("input", { type: "file", accept: "image/*", hidden: true });
+      fileIn.addEventListener("change", async function () {
+        var f = fileIn.files && fileIn.files[0];
+        if (!f) return;
+        try {
+          draftThumb = await compressUploadedImage(f);
+          previewImg.src = draftThumb;
+          toast("جاهز للحفظ بالصورة الجديدة");
+        } catch (_) {
+          toast("تعذر قراءة الصورة");
+        }
+        fileIn.value = "";
+      });
+
+      var uploadBtn = el("button", {
+        class: "qs-upload-btn",
+        type: "button",
+        html: ICON.image + "تغيير الصورة المصغرة من جهازي",
+        onclick: function () { fileIn.click(); }
+      });
+
+      var saveBtn = el("button", {
+        class: "primary",
+        type: "button",
+        text: "حفظ التعديلات",
+        onclick: async function () {
+          var nextTitle = titleIn.value.trim();
+          var nextThumb = draftThumb || buildSvgFallbackThumb(link.url, nextTitle);
+          var nextFolder = folderSel.value || link.folder_id;
+          closeSheet();
+          await updateLinkItem(link, {
+            title: nextTitle,
+            thumbnail_url: nextThumb,
+            folder_id: nextFolder
+          });
+          toast("تم تحديث اللينك");
+        }
       });
 
       s.append(
-        input,
-        msg,
-        el(
-          "div",
-          { class: "sheet-row" },
-          el("button", {
-            class: "primary",
-            type: "button",
-            text: "متابعة للمجلدات",
-            onclick: function () {
-              if (!tryAdvance()) {
-                msg.className = "msg err";
-                msg.textContent = "الصق رابط صحيح بيبدأ بـ https";
-              }
-            }
-          }),
-          el("button", { class: "ghost", type: "button", text: "إلغاء", onclick: closeSheet })
-        )
+        thumbBox,
+        uploadBtn,
+        fileIn,
+        titleIn,
+        folderSel,
+        el("div", { class: "sheet-row" }, saveBtn, el("button", { class: "ghost", type: "button", text: "إلغاء", onclick: closeSheet }))
       );
-    });
+    }, { noAutoFocus: true });
   }
 
-  async function handleQuickPaste() {
-    if (navigator.clipboard && navigator.clipboard.readText) {
-      try {
-        var clip = await navigator.clipboard.readText();
-        var urls = extractLinks(clip);
-        if (urls.length) {
-          var cleanTitle = String(clip || "").replace(/https?:\/\/[^\s]+/g, "").trim().slice(0, 120);
-          openQuickSaveSheet(urls, cleanTitle);
-          return;
-        }
-        if (clip && clip.trim()) {
-          openQuickPasteFallback("اللي في الحافظة مش لينك، الصق رابط هنا للحفظ الفوري.");
-          return;
-        }
-        openQuickPasteFallback("الحافظة فاضية، انسخ لينك والصقه هنا.");
-        return;
-      } catch (_) {}
+  function handleNavAdd() {
+    openQuickSaveSheet([], "");
+    if (navigator.permissions && navigator.permissions.query && navigator.clipboard && navigator.clipboard.readText) {
+      navigator.permissions.query({ name: "clipboard-read" }).then(function (perm) {
+        if (!perm || perm.state !== "granted") return;
+        return navigator.clipboard.readText().then(function (clip) {
+          var urls = extractLinks(clip);
+          if (!urls.length) return;
+          var input = document.querySelector(".qs-url-bar input");
+          if (input && !input.value.trim()) {
+            input.value = urls.join(" ");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        });
+      }).catch(function () {});
     }
-    openQuickPasteFallback("اضغط جوّه الخانة واعمل لصق وهنفتحلك المجلدات فوراً.");
   }
 
   function isIOS() {
@@ -1200,7 +1627,7 @@
         );
       }
       s.append(el("button", { class: "primary", type: "button", text: "تمام", onclick: closeSheet }));
-    });
+    }, { noAutoFocus: true });
   }
 
   async function openShortcutModal() {
@@ -1216,8 +1643,8 @@
 
     openSheet(function (s) {
       s.append(
-        el("h3", { text: "اختصار الآيفون السريع بدون مفتاح" }),
-        el("p", { text: "خطوة واحدة بس في تطبيق الاختصارات، من غير أي مفاتيح أو إعدادات معقدة. هتعمل شير من تيك توك أو إنستجرام وهيفتحلك شاشة اختيار المجلد بلمسة واحدة." })
+        el("h3", { text: "اختصار الآيفون السريع" }),
+        el("p", { text: "خطوتين بس في تطبيق الاختصارات بدون أي مفاتيح سرية." })
       );
 
       s.append(
@@ -1239,16 +1666,17 @@
             type: "button",
             text: "جرّب الحفظ السريع دلوقتي",
             onclick: function () {
-              openQuickSaveSheet(["https://www.youtube.com/watch?v=dQw4w9WgXcQ"], "تجربة الحفظ السريع بلمسة واحدة");
+              openQuickSaveSheet(["https://www.youtube.com/watch?v=dQw4w9WgXcQ"], "تجربة الحفظ السريع");
             }
           })
         ),
         el(
           "ol",
           { class: "guide-steps" },
-          el("li", { text: "افتح تطبيق الاختصارات على الآيفون واضغط إضافة اختصار جديد، وسمّيه حفظ في لينكي." }),
-          el("li", { text: "اضغط على اسم الاختصار فوق ثم تفاصيل، وفعّل العرض في ورقة المشاركة لاستقبال الروابط والنصوص." }),
-          el("li", { text: "أضف خطوة واحدة بس اسمها فتح الروابط، والصق الرابط اللي فوق وحط جنبه مباشرة إدخال الاختصار." })
+          el("li", { text: "افتح تطبيق Shortcuts واضغط + لعمل اختصار جديد." }),
+          el("li", { text: "اضغط علامة المعلومات تحت وفعّل Show in Share Sheet." }),
+          el("li", { text: "أضف خطوة URL والصق الرابط اللي فوق وجنبه مباشرة Shortcut Input." }),
+          el("li", { text: "أضف تحتها خطوة Open URLs واضغط Done." })
         )
       );
 
@@ -1279,7 +1707,7 @@
         adv,
         el("button", { class: "ghost", type: "button", text: "إغلاق", onclick: closeSheet })
       );
-    });
+    }, { noAutoFocus: true });
   }
 
   function openAccountSheet() {
@@ -1384,46 +1812,297 @@
   });
 
   /* Rendering */
+  function buildProgressCard(seenCount, totalCount, isOverall) {
+    var pct = totalCount ? Math.round((seenCount / totalCount) * 100) : 0;
+    var label = isOverall ? "تقدّمك في كل المجلدات" : "تقدّمك في المجلد";
+    var subText = totalCount
+      ? "شفت " + seenCount + " من " + totalCount + " لينك"
+      : "لسه مفيش لينكات محفوظة";
+
+    return el(
+      "section",
+      { class: "progress-card" + (isOverall ? " overall" : "") },
+      el(
+        "div",
+        { class: "progress-head" },
+        el(
+          "div",
+          null,
+          el("div", { class: "progress-label", text: label }),
+          el("div", { class: "progress-sub", text: subText })
+        ),
+        el("span", { class: "progress-pct", text: pct + "%" })
+      ),
+      el(
+        "div",
+        {
+          class: "progress-track",
+          role: "progressbar",
+          "aria-valuenow": String(pct),
+          "aria-valuemin": "0",
+          "aria-valuemax": "100"
+        },
+        el("div", { class: "progress-fill", style: "width:" + pct + "%" })
+      )
+    );
+  }
+
   function renderQuickStrip() {
-    $("btnAddToScreen").hidden = isStandalone();
+    var isHome = state.view === "folders";
+    if ($("homeControls")) $("homeControls").hidden = !isHome;
+    if ($("btnAddToScreen")) $("btnAddToScreen").hidden = isStandalone();
+    if (isHome && $("homeProgressWrap")) {
+      var totalAll = state.links.length;
+      var seenAll = state.links.filter(function (l) { return !!l.seen; }).length;
+      $("homeProgressWrap").replaceChildren(buildProgressCard(seenAll, totalAll, true));
+    }
     updateSyncStatus();
   }
 
   function buildPeekCard(link, posIndex) {
     var plat = detectPlatform(link.url);
     var card = el("div", { class: "peek-card pos-" + posIndex });
-    if (link.thumbnail_url) {
-      var img = el("img", { src: link.thumbnail_url, alt: link.title || plat.n, loading: "lazy" });
-      img.addEventListener("error", function () {
-        card.className = "peek-card fallback pos-" + posIndex;
-        card.replaceChildren(
-          el("span", { class: "plat-dot", style: "background:var(--p-" + plat.k + ")" }),
-          el("span", { text: plat.n })
-        );
-      });
-      card.append(img);
-    } else if (link.favicon_url) {
-      card.className = "peek-card fallback pos-" + posIndex;
-      var fav = el("img", { src: link.favicon_url, alt: plat.n, style: "width:26px;height:26px;border-radius:6px;object-fit:contain" });
-      card.append(fav, el("span", { text: plat.n }));
-    } else {
-      card.className = "peek-card fallback pos-" + posIndex;
-      card.append(
-        el("span", { class: "plat-dot", style: "background:var(--p-" + plat.k + ")" }),
-        el("span", { text: plat.n })
-      );
-    }
+    var fallbackSvg = buildSvgFallbackThumb(link.url, link.title);
+    var rawThumb = link.thumbnail_url || fallbackSvg;
+    var displaySrc = getThumbDisplaySrc(rawThumb);
+    var img = el("img", {
+      src: displaySrc,
+      alt: link.title || plat.n,
+      loading: "lazy",
+      referrerpolicy: "no-referrer"
+    });
+    img.addEventListener("error", function () {
+      if (rawThumb && img.src !== rawThumb && rawThumb.indexOf("http") === 0) {
+        img.addEventListener("error", function () {
+          img.src = fallbackSvg;
+        }, { once: true });
+        img.src = rawThumb;
+      } else {
+        img.src = fallbackSvg;
+      }
+    }, { once: true });
+    card.append(img);
     return card;
   }
 
-  function renderFoldersHome(container) {
-    if ($("brandLogo")) $("brandLogo").hidden = false;
-    $("pageTitle").hidden = true;
-    $("pageTitle").textContent = "Linky";
-    $("pageSubCount").textContent = "";
-    $("pageSubCount").hidden = true;
+  function animateFlipSwap(grid, beforeRects) {
+    var cards = grid.querySelectorAll(".folder-card");
+    cards.forEach(function (node) {
+      var id = node.getAttribute("data-folder-id");
+      var prev = beforeRects[id];
+      if (!prev) return;
+      var next = node.getBoundingClientRect();
+      var dx = prev.left - next.left;
+      var dy = prev.top - next.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      node.style.transition = "none";
+      node.style.transform = "translate(" + dx + "px, " + dy + "px)";
+      requestAnimationFrame(function () {
+        node.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+        node.style.transform = "";
+        setTimeout(function () {
+          node.style.transition = "";
+        }, 230);
+      });
+    });
+  }
 
-    var grid = el("section", { class: "folders-grid" });
+  function attachFolderReorderHandlers(card, folder, grid) {
+    var holdTimer = null;
+    var dragging = false;
+    var ghost = null;
+    var startX = 0;
+    var startY = 0;
+    var offsetX = 0;
+    var offsetY = 0;
+    var activePointerId = null;
+
+    function startDrag(clientX, clientY) {
+      if (dragging) return;
+      dragging = true;
+      var rect = card.getBoundingClientRect();
+      offsetX = clientX - rect.left;
+      offsetY = clientY - rect.top;
+
+      ghost = card.cloneNode(true);
+      ghost.classList.add("folder-drag-ghost");
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      document.body.appendChild(ghost);
+      card.classList.add("dragging-source");
+    }
+
+    function moveDrag(clientX, clientY) {
+      if (!dragging || !ghost) return;
+      ghost.style.left = (clientX - offsetX) + "px";
+      ghost.style.top = (clientY - offsetY) + "px";
+
+      var siblings = Array.prototype.slice.call(grid.querySelectorAll(".folder-card"));
+      var targetCard = null;
+      for (var i = 0; i < siblings.length; i++) {
+        var sib = siblings[i];
+        if (sib === card) continue;
+        var r = sib.getBoundingClientRect();
+        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+          targetCard = sib;
+          break;
+        }
+      }
+      if (!targetCard) return;
+
+      var fromId = card.getAttribute("data-folder-id");
+      var toId = targetCard.getAttribute("data-folder-id");
+      var fromIdx = state.folders.findIndex(function (x) { return x.id === fromId; });
+      var toIdx = state.folders.findIndex(function (x) { return x.id === toId; });
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+      // Capture rects for smooth FLIP animation
+      var beforeRects = {};
+      siblings.forEach(function (n) {
+        beforeRects[n.getAttribute("data-folder-id")] = n.getBoundingClientRect();
+      });
+
+      var moved = state.folders.splice(fromIdx, 1)[0];
+      state.folders.splice(toIdx, 0, moved);
+
+      if (fromIdx < toIdx) {
+        grid.insertBefore(card, targetCard.nextSibling);
+      } else {
+        grid.insertBefore(card, targetCard);
+      }
+
+      animateFlipSwap(grid, beforeRects);
+    }
+
+    function endDrag() {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      if (dragging) {
+        dragging = false;
+        card.classList.remove("dragging-source");
+        if (ghost) {
+          ghost.remove();
+          ghost = null;
+        }
+        persistFolderOrder();
+      }
+      activePointerId = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    }
+
+    function onMove(e) {
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      var dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+      if (!dragging) {
+        if (state.reorderMode && dist > 6) {
+          e.preventDefault();
+          startDrag(e.clientX, e.clientY);
+          moveDrag(e.clientX, e.clientY);
+        } else if (!state.reorderMode && dist > 10) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        return;
+      }
+      e.preventDefault();
+      moveDrag(e.clientX, e.clientY);
+    }
+
+    function onUp(e) {
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      endDrag();
+    }
+
+    card.addEventListener("pointerdown", function (e) {
+      if (e.button && e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest(".folder-edit-btn")) return;
+
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+
+      window.addEventListener("pointermove", onMove, { passive: false });
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+
+      if (state.reorderMode) {
+        return;
+      }
+
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(function () {
+        state.reorderMode = true;
+        if (navigator.vibrate) {
+          try { navigator.vibrate(18); } catch (_) {}
+        }
+        grid.classList.add("reordering");
+        if (!$("reorderBanner")) {
+          var banner = buildReorderBanner();
+          grid.parentNode.insertBefore(banner, grid);
+        }
+        startDrag(startX, startY);
+      }, 420);
+    });
+
+    card.addEventListener("contextmenu", function (e) {
+      if (state.reorderMode || dragging) e.preventDefault();
+    });
+  }
+
+  function buildReorderBanner() {
+    return el(
+      "div",
+      { class: "reorder-banner", id: "reorderBanner" },
+      el("span", { text: "اسحب المجلدات عشان ترتبها براحتك" }),
+      el("button", {
+        class: "reorder-done-btn",
+        type: "button",
+        text: "تم",
+        onclick: function () {
+          state.reorderMode = false;
+          persistFolderOrder();
+          render();
+        }
+      })
+    );
+  }
+
+  function renderFoldersHome(container) {
+    var folderMap = {};
+    state.folders.forEach(function (f) { folderMap[f.id] = f; });
+
+    // If user typed in the Home search bar, show live matching link cards
+    var hq = state.homeQ.trim().toLowerCase();
+    if (hq) {
+      var hits = state.links.filter(function (l) {
+        var hay = ((l.title || "") + " " + (l.note || "") + " " + l.url).toLowerCase();
+        return hay.indexOf(hq) !== -1;
+      });
+      var searchGrid = el("section", { class: "links-grid" });
+      if (!hits.length) {
+        searchGrid.append(
+          el("div", { class: "empty-box" },
+            el("span", { text: "مفيش لينكات مطابقة للبحث ده." })
+          )
+        );
+      } else {
+        hits.forEach(function (l) {
+          searchGrid.append(buildLinkCard(l, folderMap));
+        });
+      }
+      container.append(searchGrid);
+      return;
+    }
+
+    if (state.reorderMode) {
+      container.append(buildReorderBanner());
+    }
+
+    var grid = el("section", { class: "folders-grid" + (state.reorderMode ? " reordering" : "") });
     if (!state.folders.length) {
       grid.append(
         el("div", { class: "empty-box" },
@@ -1442,6 +2121,7 @@
 
       var card = el("article", {
         class: "folder-card",
+        "data-folder-id": f.id,
         style:
           "--folder-color:" + f.color +
           ";--folder-ink:" + pal.ink +
@@ -1450,6 +2130,7 @@
       });
 
       card.addEventListener("click", function () {
+        if (state.reorderMode) return;
         state.activeFolderId = f.id;
         state.filterSeen = "all";
         state.q = "";
@@ -1487,37 +2168,64 @@
       var front = el("div", { class: "folder-front" }, editBtn, info, emojiBadge);
 
       card.append(back, peek, front);
+      attachFolderReorderHandlers(card, f, grid);
       grid.append(card);
     });
 
     container.append(grid);
   }
 
+  function openLinkTarget(url) {
+    var href = safeHref(url);
+    if (href && href !== "#") {
+      window.open(href, "_blank", "noopener,noreferrer");
+    }
+  }
+
   function buildLinkCard(l, folderMap) {
     var plat = detectPlatform(l.url);
     var card = el("article", { class: "link-card" + (l.seen ? " seen" : ""), id: "l-" + l.id });
+    var displayTitle = l.title ? cleanClientTitle(l.title, l.url) || l.title : shortUrl(l.url);
+    var fallbackSvg = buildSvgFallbackThumb(l.url, displayTitle);
 
-    var thumbBox = el("div", { class: "thumb-box" });
-    function buildFallback() {
-      var fb = el("div", { class: "thumb-fallback", style: "background:" + plat.bg });
-      if (l.favicon_url) {
-        var fav = el("img", { class: "favicon-lg", src: l.favicon_url, alt: plat.n });
-        fav.addEventListener("error", function () { fav.remove(); });
-        fb.append(fav);
+    var thumbBox = el("div", {
+      class: "thumb-box",
+      role: "link",
+      tabindex: "0",
+      "aria-label": "فتح " + displayTitle,
+      onclick: function () { openLinkTarget(l.url); }
+    });
+    thumbBox.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openLinkTarget(l.url);
       }
-      fb.append(el("span", { text: plat.n }));
-      return fb;
-    }
+    });
 
-    if (l.thumbnail_url) {
-      var img = el("img", { class: "thumb-img", src: l.thumbnail_url, alt: l.title || plat.n, loading: "lazy" });
-      img.addEventListener("error", function () {
-        img.replaceWith(buildFallback());
-      });
-      thumbBox.append(img);
-    } else {
-      thumbBox.append(buildFallback());
-    }
+    var rawThumb = l.thumbnail_url || fallbackSvg;
+    var thumbSrc = getThumbDisplaySrc(rawThumb);
+    var img = el("img", {
+      class: "thumb-img",
+      src: thumbSrc,
+      alt: displayTitle || plat.n,
+      loading: "lazy",
+      referrerpolicy: "no-referrer"
+    });
+    img.addEventListener("error", function () {
+      if (rawThumb && img.src !== rawThumb && rawThumb.indexOf("http") === 0) {
+        img.addEventListener("error", function () {
+          img.src = fallbackSvg;
+          if (!retriedThumbs[l.id]) {
+            retriedThumbs[l.id] = true;
+            enrichLink(l, true);
+          }
+        }, { once: true });
+        img.src = rawThumb;
+      } else {
+        img.src = fallbackSvg;
+      }
+    }, { once: true });
+    thumbBox.append(img);
 
     thumbBox.append(
       el("span", { class: "thumb-plat" },
@@ -1526,12 +2234,19 @@
       )
     );
 
+    var titleEl = el("h3", {
+      class: "link-title",
+      text: displayTitle,
+      onclick: function () { openLinkTarget(l.url); }
+    });
+
     var folder = folderMap[l.folder_id];
+    var showFolderPill = state.view !== "folder" && folder;
     var body = el("div", { class: "link-body" },
-      el("h3", { class: "link-title", text: l.title || shortUrl(l.url) }),
-      l.title ? el("div", { class: "link-url", text: shortUrl(l.url), title: l.url }) : null,
+      titleEl,
+      el("div", { class: "link-url", text: shortUrl(l.url), title: l.url }),
       l.note ? el("p", { class: "link-note", text: l.note }) : null,
-      folder ? el("div", { class: "link-tags" }, el("span", { class: "cat-pill", text: (folder.emoji || "📁") + " " + folder.name })) : null,
+      showFolderPill ? el("div", { class: "link-tags" }, el("span", { class: "cat-pill", text: (folder.emoji || "📁") + " " + folder.name })) : null,
       el("div", { class: "link-acts" },
         el("a", { class: "open", href: safeHref(l.url), target: "_blank", rel: "noopener noreferrer", html: ICON.ext + "فتح" }),
         el("button", {
@@ -1539,14 +2254,20 @@
           type: "button",
           "aria-pressed": l.seen ? "true" : "false",
           html: ICON.check + (l.seen ? "اتشاف" : "علّم اتشاف"),
-          onclick: function () { toggleSeen(l); }
+          onclick: function (e) { e.stopPropagation(); toggleSeen(l); }
+        }),
+        el("button", {
+          type: "button",
+          "aria-label": "تعديل",
+          html: ICON.edit,
+          onclick: function (e) { e.stopPropagation(); openLinkEditor(l); }
         }),
         el("button", {
           class: "del",
           type: "button",
           "aria-label": "حذف",
           html: ICON.trash,
-          onclick: function () { removeLink(l); }
+          onclick: function (e) { e.stopPropagation(); removeLink(l); }
         })
       )
     );
@@ -1555,135 +2276,124 @@
     return card;
   }
 
-  function renderLinksView(container, mode) {
+  function renderLinksView(container) {
     var folderMap = {};
     state.folders.forEach(function (f) { folderMap[f.id] = f; });
 
-    var activeFolder = mode === "folder" ? folderMap[state.activeFolderId] : null;
-    if (mode === "folder" && !activeFolder) {
+    var activeFolder = folderMap[state.activeFolderId];
+    if (!activeFolder) {
       state.view = "folders";
-      renderFoldersHome(container);
+      render();
       return;
     }
 
-    if (mode === "folder") {
-      if ($("brandLogo")) $("brandLogo").hidden = true;
-      $("pageTitle").hidden = false;
-      $("pageTitle").textContent = activeFolder.name;
-      $("pageSubCount").hidden = false;
-      $("pageSubCount").textContent = activeFolder.emoji || "📁";
+    var folderLinks = state.links.filter(function (l) { return l.folder_id === activeFolder.id; });
+    var folderSeen = folderLinks.filter(function (l) { return !!l.seen; }).length;
+    var pal = getContrastPalette(activeFolder.color);
 
-      var pal = getContrastPalette(activeFolder.color);
-      var header = el("section", { class: "detail-header" },
-        el("div", { class: "detail-top" },
-          el("button", {
-            class: "back-btn",
-            type: "button",
-            html: ICON.back + "كل المجلدات",
-            onclick: function () {
-              state.view = "folders";
-              render();
-            }
-          }),
-          el("div", {
-            class: "detail-badge",
-            style: "background:" + activeFolder.color + ";color:" + pal.ink,
-            text: activeFolder.emoji || "📁"
-          }),
-          el("div", { class: "detail-title-wrap" },
-            el("h2", { text: activeFolder.name }),
-            el("p", { text: formatCountArabic(state.links.filter(function (l) { return l.folder_id === activeFolder.id; }).length, "لينك", "لينكين", "لينكات") })
-          ),
-          el("button", {
-            class: "ghost",
-            type: "button",
-            text: "تعديل المجلد",
-            onclick: function () { openFolderEditor(activeFolder); }
-          }),
-          el("button", {
-            class: "primary",
-            type: "button",
-            text: "+ لينك هنا",
-            onclick: function () { openAddLinkModal(activeFolder.id); }
-          })
-        )
-      );
-      container.append(header);
-    } else if (mode === "unseen") {
-      if ($("brandLogo")) $("brandLogo").hidden = true;
-      $("pageTitle").hidden = false;
-      $("pageTitle").textContent = "لسه ماشوفتوش";
-      var unseenAll = state.links.filter(function (l) { return !l.seen; });
-      $("pageSubCount").hidden = false;
-      $("pageSubCount").textContent = formatCountArabic(unseenAll.length, "لينك", "لينكين", "لينكات");
-
-      var hero = el("section", { class: "hero-bar" },
-        el("div", { class: "hero-num" },
-          el("strong", { text: String(unseenAll.length) }),
-          el("span", { text: "لينك مستنيين تشوفهم" })
-        ),
-        el("button", {
-          class: "primary",
-          type: "button",
-          disabled: unseenAll.length === 0,
-          text: "اختار لي واحد عشوائي",
-          onclick: function () {
-            if (!unseenAll.length) return;
-            var pick = unseenAll[Math.floor(Math.random() * unseenAll.length)];
-            var node = $("l-" + pick.id);
-            if (node) {
-              node.scrollIntoView({ behavior: "smooth", block: "center" });
-              node.classList.add("ping");
-              setTimeout(function () { node.classList.remove("ping"); }, 1800);
-            }
-          }
-        })
-      );
-      container.append(hero);
-    } else {
-      if ($("brandLogo")) $("brandLogo").hidden = true;
-      $("pageTitle").hidden = false;
-      $("pageTitle").textContent = "بحث في الكل";
-      $("pageSubCount").hidden = false;
-      $("pageSubCount").textContent = formatCountArabic(state.links.length, "لينك", "لينكين", "لينكات");
-    }
+    // 1. Top Row: Rounded-square Home button on right + wide Search bar on left
+    var homeBtn = el("button", {
+      class: "home-back-btn",
+      type: "button",
+      html: ICON.home + "<span>الرئيسية</span>",
+      onclick: function () {
+        state.view = "folders";
+        state.q = "";
+        render();
+      }
+    });
 
     var searchInput = el("input", {
-      class: "field search-input",
+      class: "field folder-search-input",
       type: "search",
-      placeholder: "دوّر في العناوين والروابط...",
-      value: state.q
+      placeholder: "ابحث جوّه المجلد...",
+      value: state.q,
+      autocomplete: "off"
     });
     searchInput.addEventListener("input", function () {
       state.q = searchInput.value;
       renderLinkGridOnly();
     });
 
-    var tools = el("div", { class: "tools" });
-    if (mode !== "unseen") {
-      var seg = el("div", { class: "seg" });
-      [
-        { k: "all", label: "الكل" },
-        { k: "unseen", label: "لسه" },
-        { k: "seen", label: "اتشاف" }
-      ].forEach(function (opt) {
-        seg.append(
-          el("button", {
-            type: "button",
-            "aria-pressed": state.filterSeen === opt.k ? "true" : "false",
-            text: opt.label,
-            onclick: function () {
-              state.filterSeen = opt.k;
-              render();
-            }
-          })
-        );
-      });
-      tools.append(seg);
-    }
-    tools.append(searchInput);
-    container.append(tools);
+    var searchWrap = el(
+      "div",
+      { class: "search-box-wrap" },
+      el("span", {
+        class: "search-box-icon",
+        html: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>'
+      }),
+      searchInput
+    );
 
+    container.append(el("div", { class: "folder-nav-row" }, homeBtn, searchWrap));
+
+    // 2. Folder Orange Progress Bar
+    container.append(buildProgressCard(folderSeen, folderLinks.length, false));
+
+    // 3. Folder Identity Bar (colored folder name + icon + edit folder button)
+    var identityBar = el(
+      "section",
+      {
+        class: "folder-identity-bar",
+        style: "--f-color:" + activeFolder.color
+      },
+      el(
+        "div",
+        { class: "folder-identity-main" },
+        el("div", {
+          class: "folder-identity-badge",
+          style: "background:" + activeFolder.color + ";color:" + pal.ink,
+          text: activeFolder.emoji || "📁"
+        }),
+        el(
+          "div",
+          { class: "folder-identity-text" },
+          el("h2", { text: activeFolder.name }),
+          el("span", { text: formatCountArabic(folderLinks.length, "لينك", "لينكين", "لينكات") })
+        )
+      ),
+      el("button", {
+        class: "folder-edit-pill",
+        type: "button",
+        html: ICON.edit + "تعديل",
+        onclick: function () { openFolderEditor(activeFolder); }
+      })
+    );
+    container.append(identityBar);
+
+    // 4. Filter Bar: All / Unseen / Seen + Newest / Oldest Sort Toggle
+    var seg = el("div", { class: "seg" });
+    [
+      { k: "all", label: "الكل" },
+      { k: "unseen", label: "لسه" },
+      { k: "seen", label: "اتشاف" }
+    ].forEach(function (opt) {
+      seg.append(
+        el("button", {
+          type: "button",
+          "aria-pressed": state.filterSeen === opt.k ? "true" : "false",
+          text: opt.label,
+          onclick: function () {
+            state.filterSeen = opt.k;
+            render();
+          }
+        })
+      );
+    });
+
+    var sortBtn = el("button", {
+      class: "sort-btn",
+      type: "button",
+      html: ICON.sort + (state.sortOrder === "newest" ? "الأحدث أولاً" : "الأقدم أولاً"),
+      onclick: function () {
+        state.sortOrder = state.sortOrder === "newest" ? "oldest" : "newest";
+        render();
+      }
+    });
+
+    container.append(el("div", { class: "folder-filter-bar" }, seg, sortBtn));
+
+    // 5. Links Grid
     var grid = el("section", { class: "links-grid", id: "linksGridNode" });
     container.append(grid);
     renderLinkGridOnly();
@@ -1693,13 +2403,9 @@
       if (!target) return;
       target.replaceChildren();
       var q = state.q.trim().toLowerCase();
-      var filtered = state.links.filter(function (l) {
-        if (mode === "folder" && l.folder_id !== activeFolder.id) return false;
-        if (mode === "unseen" && l.seen) return false;
-        if (mode !== "unseen") {
-          if (state.filterSeen === "seen" && !l.seen) return false;
-          if (state.filterSeen === "unseen" && l.seen) return false;
-        }
+      var filtered = folderLinks.filter(function (l) {
+        if (state.filterSeen === "seen" && !l.seen) return false;
+        if (state.filterSeen === "unseen" && l.seen) return false;
         if (q) {
           var hay = ((l.title || "") + " " + (l.note || "") + " " + l.url).toLowerCase();
           if (hay.indexOf(q) === -1) return false;
@@ -1707,12 +2413,18 @@
         return true;
       });
 
+      filtered.sort(function (a, b) {
+        var ta = a.created_at ? Date.parse(a.created_at) || 0 : 0;
+        var tb = b.created_at ? Date.parse(b.created_at) || 0 : 0;
+        return state.sortOrder === "oldest" ? ta - tb : tb - ta;
+      });
+
       if (!filtered.length) {
         target.append(
           el("div", { class: "empty-box" },
-            el("span", { text: mode === "folder" ? "المجلد ده لسه فاضي، ضيف فيه أول لينك!" : "مفيش لينكات مطابقة للبحث ده." }),
-            mode === "folder"
-              ? el("button", { class: "primary", type: "button", text: "+ إضافة لينك", onclick: function () { openAddLinkModal(activeFolder.id); } })
+            el("span", { text: q ? "مفيش لينكات مطابقة للبحث ده." : "المجلد ده لسه فاضي، اضغط على زر الزائد تحت عشان تضيف أول لينك!" }),
+            !q
+              ? el("button", { class: "primary", type: "button", text: "+ حفظ سريع", onclick: handleNavAdd })
               : null
           )
         );
@@ -1725,23 +2437,12 @@
     }
   }
 
-  function updateNavHighlight() {
-    var isHome = state.view === "folders";
-    $("navFolders").hidden = isHome;
-    $("navFolders").setAttribute("aria-current", state.view === "folders" || state.view === "folder" ? "page" : "false");
-    $("navUnseen").setAttribute("aria-current", state.view === "unseen" ? "page" : "false");
-    $("navSearch").setAttribute("aria-current", state.view === "search" ? "page" : "false");
-    var unseenN = state.links.filter(function (l) { return !l.seen; }).length;
-    $("unseenBadge").textContent = String(unseenN);
-  }
-
   function render() {
     var main = $("mainView");
     main.replaceChildren();
-    if (state.view === "folders") renderFoldersHome(main);
-    else renderLinksView(main, state.view);
-    updateNavHighlight();
     renderQuickStrip();
+    if (state.view === "folders") renderFoldersHome(main);
+    else renderLinksView(main);
   }
 
   /* Incoming Web Share (?save=... or ?url=...) */
@@ -1783,15 +2484,27 @@
   }
 
   /* Wire Up Events */
-  if ($("btnQuickPaste")) $("btnQuickPaste").addEventListener("click", handleQuickPaste);
+  if ($("brandHomeBtn")) {
+    $("brandHomeBtn").addEventListener("click", function () {
+      state.view = "folders";
+      state.q = "";
+      state.reorderMode = false;
+      render();
+    });
+  }
+  if ($("homeSearchInput")) {
+    $("homeSearchInput").addEventListener("input", function () {
+      state.homeQ = $("homeSearchInput").value;
+      var main = $("mainView");
+      main.replaceChildren();
+      renderFoldersHome(main);
+    });
+  }
   $("btnNewFolder").addEventListener("click", function () { openFolderEditor(null); });
   $("btnGoogleLogin").addEventListener("click", signInWithGoogle);
   $("btnAddToScreen").addEventListener("click", openAddToScreenGuide);
   $("btnShortcutSetup").addEventListener("click", openShortcutModal);
-  $("navFolders").addEventListener("click", function () { state.view = "folders"; render(); });
-  $("navUnseen").addEventListener("click", function () { state.view = "unseen"; state.q = ""; render(); });
-  $("navSearch").addEventListener("click", function () { state.view = "search"; state.filterSeen = "all"; render(); });
-  $("navAdd").addEventListener("click", function () { openAddLinkModal(state.activeFolderId); });
+  $("navAdd").addEventListener("click", handleNavAdd);
   $("navAccount").addEventListener("click", openAccountSheet);
 
   document.addEventListener("paste", function (e) {
