@@ -346,7 +346,10 @@ function supabaseAdmin() {
 module.exports = {
   normalizeUrlKey,
   extractFirstUrl,
+  validatePublicUrl,
   detectPlatform,
+  decodeHtml,
+  cleanAutoTitle,
   fetchLinkPreview,
   supabaseAdmin
 };

@@ -27,7 +27,8 @@
     home: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>',
     edit: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     sort: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h13M3 12h9M3 18h5"/><path d="m17 14 3 3 3-3M20 7v10"/></svg>',
-    image: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>'
+    image: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>',
+    sparkle: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>'
   };
 
   var state = {
@@ -53,6 +54,8 @@
   var pendingCloudLinks = [];
   var activeQuickSave = null;
   var retriedThumbs = {};
+  var summarizingIds = {};
+  var expandedSummaries = {};
 
   function $(id) {
     return document.getElementById(id);
@@ -820,6 +823,7 @@
     if (patch.title !== undefined) link.title = patch.title;
     if (patch.thumbnail_url !== undefined) link.thumbnail_url = patch.thumbnail_url;
     if (patch.folder_id !== undefined) link.folder_id = patch.folder_id;
+    if (patch.note !== undefined) link.note = patch.note;
     saveLocal();
     render();
     if (state.supabase && state.user) {
@@ -828,10 +832,47 @@
         .update({
           title: link.title,
           thumbnail_url: link.thumbnail_url,
-          folder_id: link.folder_id
+          folder_id: link.folder_id,
+          note: link.note
         })
         .eq("id", link.id)
         .eq("user_id", state.user.id);
+    }
+  }
+
+  async function summarizeLink(link, forceRefresh) {
+    if (!link || summarizingIds[link.id]) return;
+    if (link.note && !forceRefresh) {
+      expandedSummaries[link.id] = !expandedSummaries[link.id];
+      render();
+      return;
+    }
+
+    summarizingIds[link.id] = true;
+    expandedSummaries[link.id] = true;
+    render();
+
+    try {
+      var res = await fetch("/api/summarize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: link.url,
+          title: link.title || ""
+        })
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok || !data.ok || !data.summary) {
+        toast(data.error || "تعذر تلخيص اللينك حالياً");
+        return;
+      }
+      await updateLinkItem(link, { note: data.summary });
+      toast("تم تلخيص اللينك وحفظه");
+    } catch (_) {
+      toast("تعذر الاتصال بخدمة التلخيص");
+    } finally {
+      delete summarizingIds[link.id];
+      render();
     }
   }
 
@@ -2242,13 +2283,57 @@
 
     var folder = folderMap[l.folder_id];
     var showFolderPill = state.view !== "folder" && folder;
+    var isSummarizing = !!summarizingIds[l.id];
+    var hasSummary = !!(l.note && l.note.trim());
+    var showSummaryBox = hasSummary && !!expandedSummaries[l.id];
+
+    var summaryBox = null;
+    if (showSummaryBox) {
+      summaryBox = el(
+        "div",
+        { class: "ai-summary-box" },
+        el(
+          "div",
+          { class: "ai-summary-head" },
+          el("span", { class: "ai-summary-head-title", html: ICON.sparkle + "ملخص ذكي" }),
+          el("button", {
+            class: "ai-summary-refresh",
+            type: "button",
+            text: isSummarizing ? "جاري التحديث..." : "تحديث",
+            disabled: isSummarizing,
+            onclick: function (e) {
+              e.stopPropagation();
+              summarizeLink(l, true);
+            }
+          })
+        ),
+        el("p", { class: "ai-summary-text", text: l.note })
+      );
+    }
+
+    var sumLabel = isSummarizing
+      ? "جاري التلخيص..."
+      : hasSummary
+        ? (showSummaryBox ? "إخفاء الملخص" : "الملخص")
+        : "تلخيص";
+
     var body = el("div", { class: "link-body" },
       titleEl,
       el("div", { class: "link-url", text: shortUrl(l.url), title: l.url }),
-      l.note ? el("p", { class: "link-note", text: l.note }) : null,
+      summaryBox,
       showFolderPill ? el("div", { class: "link-tags" }, el("span", { class: "cat-pill", text: (folder.emoji || "📁") + " " + folder.name })) : null,
       el("div", { class: "link-acts" },
         el("a", { class: "open", href: safeHref(l.url), target: "_blank", rel: "noopener noreferrer", html: ICON.ext + "فتح" }),
+        el("button", {
+          class: "sum-btn",
+          type: "button",
+          disabled: isSummarizing,
+          html: ICON.sparkle + sumLabel,
+          onclick: function (e) {
+            e.stopPropagation();
+            summarizeLink(l, false);
+          }
+        }),
         el("button", {
           class: "seenbtn",
           type: "button",
